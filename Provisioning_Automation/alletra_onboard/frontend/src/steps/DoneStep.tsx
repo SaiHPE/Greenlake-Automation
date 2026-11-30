@@ -7,6 +7,8 @@ import { ActivityTimeline } from '../ui/primitives';
 import { PlainPage, runDocuments, when } from '../ui/RunPages';
 import { NoValue } from '../ui/status';
 import { mergedRemovals, RemovalSet, RemovalSets } from '../ui/RemovalSets';
+import { IscsiRemovalBody } from '../ui/IscsiVlanApplyView';
+import { mergedIscsiRemovals } from '../ui/iscsiVlanApplyHelpers';
 import { SwitchRemovalBody } from '../ui/ZoningApplyView';
 import { zoningRemovalBlocks } from '../ui/zoningApplyHelpers';
 
@@ -55,6 +57,10 @@ export function DoneStep({ runId, run, events, modeLabel, onRestart, onHome }: P
     isOf(e, 'zoning.applied', 'zoning.apply.failed') && e.data?.result ? [e.data.result] : [],
   );
   const zoningRemovalCount = zoningRemovalBlocks(zoningApplyResults).reduce((sum, b) => sum + b.lines.length, 0);
+  const iscsiApplyResults = events.flatMap((e) =>
+    isOf(e, 'ports.iscsi.applied', 'ports.iscsi.apply.failed') && e.data?.result ? [e.data.result] : [],
+  );
+  const iscsiRemovalCount = mergedIscsiRemovals(iscsiApplyResults).length;
   const pair = latestOf(events, 'replication.previewed')?.data?.report;
   const lines = (n: number) => `${n} line${n === 1 ? '' : 's'}`;
   const started = events.find((e) => e.event_type === 'run.created');
@@ -134,6 +140,19 @@ export function DoneStep({ runId, run, events, modeLabel, onRestart, onHome }: P
           </NameValuePair>
         </NameValueList>
       </Section>
+
+      {runId && iscsiRemovalCount > 0 && (
+        <Section
+          title="Array ports: iSCSI VLAN removal command set"
+          summary={`${lines(iscsiRemovalCount)} that undo the VLAN-tagged iSCSI addresses added on ${iscsiApplyResults[iscsiApplyResults.length - 1]?.array || run?.serial_number || 'the array'}`}
+        >
+          <IscsiRemovalBody
+            results={iscsiApplyResults}
+            runId={runId}
+            arrayName={iscsiApplyResults[iscsiApplyResults.length - 1]?.array || run?.serial_number || undefined}
+          />
+        </Section>
+      )}
 
       {runId && zoningRemovalCount > 0 && (
         <Section

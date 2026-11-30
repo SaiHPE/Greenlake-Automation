@@ -60,11 +60,22 @@ def _record_ports_event(ev: dict, data, peer_sets: dict[str, dict]) -> None:
             data.iscsi_set_up_in_run.append(key)
 
 
+def _record_iscsi_apply(ev: dict, data) -> None:
+    res = ev.get("result") or {}
+    data.iscsi_applies.append(res)
+    for outcome in res.get("outcomes") or []:
+        key = (outcome.get("nsp", ""), outcome.get("vlan_id"))
+        if outcome.get("status") == "created" and key not in data.iscsi_set_up_in_run:
+            data.iscsi_set_up_in_run.append(key)
+
+
 def _record_apply_event(
     etype: str, ev: dict, data, last_rc_plan: dict | None, last_snap_plan: dict | None,
 ) -> tuple[dict | None, dict | None]:
     # SPEC-007 R6: a failed apply's objects are undone too; a retry calls them Exists.
-    if etype in ("zoning.applied", "zoning.apply.failed"):
+    if etype in ("ports.iscsi.applied", "ports.iscsi.apply.failed"):
+        _record_iscsi_apply(ev, data)
+    elif etype in ("zoning.applied", "zoning.apply.failed"):
         data.zoning_applies.append(ev.get("result") or {})
     elif etype in ("storage.applied", "storage.apply.failed"):
         data.provisioning_removals.extend((ev.get("result") or {}).get("removals") or [])
@@ -122,6 +133,8 @@ class DocumentSteps:
     # SPEC-002 run sections: event type -> (AsBuiltData field, payload key). The LATEST event of
     # each type wins; the two zoning-check types share a field so whichever came last wins.
     _ASBUILT_RECORDS: Mapping[str, tuple[str, str | None]] = MappingProxyType({
+        "ports.iscsi.applied": ("iscsi_apply", "result"),
+        "ports.iscsi.apply.failed": ("iscsi_apply", "result"),
         "zoning.plan": ("zoning_plan", "plan"),
         "zoning.previewed": ("zoning_report", "report"),
         "zoning.proper": ("zoning_report", "report"),

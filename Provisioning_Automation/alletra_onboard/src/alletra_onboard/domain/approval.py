@@ -17,7 +17,7 @@ from pydantic import BaseModel
 
 from alletra_onboard.domain.shared import EndpointCreds, Fabric
 
-Purpose = Literal["storage", "rc_groups", "rc_partnership", "snapshots", "failover", "zoning"]
+Purpose = Literal["storage", "rc_groups", "rc_partnership", "snapshots", "failover", "zoning", "iscsi_vlans"]
 Side = Literal["A", "B"]
 SaveRecord = Callable[[BaseModel], None]
 

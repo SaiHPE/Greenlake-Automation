@@ -351,8 +351,12 @@ the app's step registry, so it is always current).
    the array (read-only) and shows each row as add, already there or conflict, the array's
    `controliscsiport addr` lines for the adds (each with `-vlan`), their removal set to keep before you
    paste, and one sentence per port for the network team (carry the VLANs tagged, keep the native
-   VLAN). The tool does not add the addresses yet: paste the lines on the array's CLI yourself, then
-   *Read the array again*. The lines add each address **without its gateway**: the array sets a VLAN
+   VLAN). Copy-paste stays visible and usable by default; you can paste the lines on the array's CLI
+   yourself, or opt in, tick the approval box and click **Apply iSCSI VLANs** (ADR 0017, built,
+   pending live run via `lab/iscsi_vlan_apply_lab.py`: sends only `controliscsiport addr ... -vlan
+   <tag> -f <n:s:p>`, persists each removal line beforehand, and reads back `showport -iscsivlans`
+   and `showport -iscsi` to verify the new VLAN and that the port's untagged address did not change).
+   The lines add each address **without its gateway**: the array sets a VLAN
    gateway only while the port is offline, and taking a port offline stops every iSCSI session on it.
    Hosts on the VLAN's own subnet need no gateway. When the sheet gives one, the page prints a separate
    *Gateways, for a change window only* set (`controlport offline`, the `gw` line, `controlport rst

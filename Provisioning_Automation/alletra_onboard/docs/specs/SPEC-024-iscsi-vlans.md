@@ -1,12 +1,12 @@
 # SPEC-024 — VLAN-tagged iSCSI addresses on the array's ports, set up by the tool
 
-**Status:** first slice built 2026-11-17, pending live run (R1 to R3 and R6 to R8: the sheet, the read,
-the plan with its printed lines, the *Array ports* step, Verify and the as-built; work packet steps 1
-to 7). R4 waits on the live confirmation (§6) and the owner's yes. **Amended 2026-11-17** (the owner's
-decision after the live check, ADR 0017 *Amendment*): the lines add the address without its gateway; a
-sheet gateway goes in a separate change-window set the tool never sends (R3, R5 to R7). Proposed
-2026-11-16; the read-side parsers are built on the captures of rack13-ARCUS (OS 10.6.0, 2026-11-16)
-and three OS 10.5 arrays (2026-11-17), §9 ·
+**Status:** first slice (R1–R3, R6–R8) built and live-checked on rack13-ARCUS 2026-11-17; opt-in
+direct apply (R4–R5) **live-verified 2026-11-30 on rack13 `1:4:2`** (free port with no untagged address or sessions, 23/0, [validation record](../validation/2026-11-30-bl25-iscsi-vlan-apply-live.md)): copy-paste stays visible
+and usable by default, and the change-window gateway set is never sent by the tool. **Amended
+2026-11-17** (the owner's decision after the live check, ADR 0017 *Amendment*): the lines add the
+address without its gateway; a sheet gateway goes in a separate change-window set the tool never
+sends (R3, R5 to R7). Proposed 2026-11-16; the read-side parsers are built on the captures of
+rack13-ARCUS (OS 10.6.0, 2026-11-16) and three OS 10.5 arrays (2026-11-17), §9 ·
 **Decision:** [ADR 0017](../adr/0017-iscsi-vlan-write-plane.md) (accepted 2026-11-17: the CLI forms
 on ADR 0025's one array-port write client; a first slice without the apply) ·
 **Tracker:** BL-25 (issue #11) · **Work packet:** [workpackets/BL-25.md](../workpackets/BL-25.md) · **Tests:** `tests/unit/test_iscsi_vlans.py` (strict
@@ -163,18 +163,20 @@ logged in use the port's untagged address, and a trunk port with no native VLAN 
 command: the tool reads no Ethernet switch, does not know its vendor, and
 never writes one (ADR 0012). The page, the removal set header and the as-built carry the same lines.
 
-**R4 — Apply.** Not in the first slice (ADR 0017): built only after the live confirmation of §6 and
-the owner's yes. Only from a plan the operator approved with a tick, and only while that plan stands:
-a new read, a sheet change or a restart withdraws it (LESSONS 6). The apply first reads again (R2)
-and refuses if any action's judgement would now differ (LESSONS 37). Then, per *create* action in
-sheet order, stopping at the first refusal: the action's removal line (R5) goes into the run's removal
-set, then the `addr` line is sent. That one form is all it sends, with `-vlan`, over the one array-port
-write client of ADR 0025, built from the approved plan's (port, iSCSI VLAN) pairs: it never sends a
-`gw` (ADR 0017 amended 2026-11-17: it needs the port offline), a `delete` or a `controlport` line,
-never takes a port offline and never changes a port's role. After each write, read `showport -iscsivlans` and check the interface is there
-with the planned values and the port's untagged row is unchanged; a write the array accepted but the
-read does not show is a failure. Every write and every read goes through `command_log.record` with
-the client's secrets.
+**R4 — Apply.** Live-verified 2026-11-30 on rack13 `1:4:2` (`lab/iscsi_vlan_apply_lab.py`, 23/0; untagged-with-sessions port still owed), with copy-paste remaining
+visible and usable by default (ADR 0017 amended 2026-11-17). Only from a plan the operator approved
+with a tick, and only while that plan stands: a new read, a sheet change or a restart withdraws it
+(LESSONS 6). The apply first reads again (R2) and refuses if any action's judgement would now differ
+or any target port's untagged address drifted (LESSONS 37). Then, per *create* action in sheet order,
+stopping at the first refusal: the action's removal line (R5) goes into the run's removal set and is
+persisted to disk before sending, then the `addr` line is sent. That one form is all it sends, with
+`-vlan`, over the one array-port write client of ADR 0025 (`ArrayPortCliClient`), built from the
+approved plan's `(port, iSCSI VLAN)` pairs: it never sends a `gw` (ADR 0017 amended 2026-11-17: it
+needs the port offline), a `delete` or a `controlport` line, never takes a port offline and never
+changes a port's role. After each write, read `showport -iscsivlans` and `showport -iscsi` and check
+the interface is there with the planned values and the port's untagged row is unchanged; a write the
+array accepted but the read does not show is a failure. Every write and every read goes through
+`command_log.record` with the client's secrets.
 
 **R5 — The removal set.** First slice (2026-11-17, live finding 6): the plan prints one line per
 *create* action, last first, with the command set, so the undo is kept before anything is pasted. With
@@ -215,12 +217,12 @@ no iSCSI VLANs. Nothing to set up here."*, reads nothing, and the step is comple
 3. Button *Read the array and plan*. Then the plan table: Port, VLAN, Address, Gateway, Plan
    (exists / add / conflict), Why, and in a folded `Section` the CLI lines of each add (R3).
 4. *For the network team*: the switch sentences, with *Copy*.
-5. Tick *"I have checked this plan. Add these iSCSI addresses to `<array>`."* and the button *Add the
-   iSCSI addresses*, disabled while there is a conflict or no tick.
-6. Result, the removal set (*Copy*, *Download .txt*), and *Read the array again*.
-
-Items 5 and 6 come with the apply (R4). In the first slice the page ends with *Read the array again*
-and says *"Adding the addresses is not built yet."*
+5. Opt-in apply panel (`IscsiVlanApplyView`): tick *"I have reviewed this plan and authorise adding
+   these VLAN-tagged iSCSI addresses on `<array>`."* and the button **Apply iSCSI VLANs**, disabled
+   while there is a conflict or no tick. Copy-paste lines and the change-window gateway block stay
+   visible above it.
+6. Live progress, per-row verified outcomes, collapsible **iSCSI VLAN removal command set** (*Copy
+   removal set*, *Download .txt*, merging all applies in the run), and *Read the array again*.
 
 A mockup goes in `frontend/mockups` for review before the page is built.
 
@@ -283,9 +285,12 @@ port; exists; other values; address in use (iSCSI, RCIP, management); network ta
 switch sentences; every printed line carries `-vlan`, and no client the tool has today takes one.
 Removal: one line per create the apply sent (created or failed), last first, each with `-vlan`. Step
 registry: `ports` sits between `discover` and `zoning`. Discovery: the starred address of the tagged
-capture read without its `*`. Apply (later slice): the port client's two forms, each accepted and its
-near-misses refused (ADR 0025), a VLAN apply's client refusing `controlport offline` on its own port,
-and the forms pinned to the live confirmation's capture.
+capture read without its `*`. Apply (ADR 0017 amended 2026-11-17, `tests/unit/test_port_cli_client.py`
+and `tests/unit/test_iscsi_vlan_apply.py`): the port client's one `addr ... -vlan -f` form, accepted
+and its near-misses refused (ADR 0025), a VLAN apply's client refusing `controlport offline`, `gw`
+and `delete` on its own port, full pre-flight re-read and re-plan drift refusal, pre-write undo
+persistence, per-row read-back verifying the new VLAN and unchanged untagged address, and the form
+pinned to the captured array help.
 
 ## 6. Live run (what "done" needs, rule 7)
 

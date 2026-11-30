@@ -2,7 +2,8 @@
 
 The sheet's rows (`IscsiVlanRequest`), what the read found on one array (`PortNetworkView`: each
 port's role, untagged address and VLAN interfaces), the plan (`IscsiNetworkPlan`), what an apply
-did (`IscsiVlanOutcome`, the later slice of ADR 0017) and what Verify compares (`IscsiVlanCheck`).
+did (`IscsiVlanOutcome` and `IscsiVlanApplyResult`, ADR 0017 amended 2026-11-17) and what Verify
+compares (`IscsiVlanCheck`).
 A port's role comes from `PortRole` only (SPEC-021's `parse_showport_roles`), shared with SPEC-025.
 """
 
@@ -88,6 +89,7 @@ class IscsiVlanAction(BaseModel):
 
 
 class IscsiNetworkPlan(BaseModel):
+    plan_id: str = ""
     array: str = ""
     actions: list[IscsiVlanAction] = Field(default_factory=list[IscsiVlanAction])
     blockers: list[str] = Field(default_factory=list)
@@ -103,13 +105,24 @@ class IscsiNetworkPlan(BaseModel):
 
 
 class IscsiVlanOutcome(BaseModel):
-    """What an apply did for one create (R4, the later slice). `failed`: sent, then refused or not
-    seen in the read-back; its removal line stays (R5)."""
+    """What an apply did for one create (R4, ADR 0017 amended 2026-11-17). `failed`: sent, then refused
+    or not seen in the read-back; its removal line stays (R5)."""
 
     nsp: str
     vlan_id: int
     status: Literal["created", "exists", "failed"]
     detail: str = ""
+
+
+class IscsiVlanApplyResult(BaseModel):
+    """Result of an opt-in iSCSI VLAN apply on one array (ADR 0017 amended 2026-11-17, SPEC-024 R4/R5)."""
+
+    plan_id: str = ""
+    array: str = ""
+    outcomes: list[IscsiVlanOutcome] = Field(default_factory=list[IscsiVlanOutcome])
+    # Last-first `controliscsiport delete -vlan <tag> -f <n:s:p>` lines, persisted before each send.
+    removals: list[str] = Field(default_factory=list)
+    error: str | None = None
 
 
 class IscsiVlanCheck(BaseModel):

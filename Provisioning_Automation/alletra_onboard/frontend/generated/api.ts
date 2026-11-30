@@ -500,6 +500,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runs/{run_id}/ports/iscsi/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run Iscsi Apply */
+        post: operations["run_iscsi_apply_runs__run_id__ports_iscsi_apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/runs/{run_id}/ports/preview": {
         parameters: {
             query?: never;
@@ -3147,6 +3164,15 @@ export interface components {
             token: string;
             work_item: components["schemas"]["UploadedWorkItem"];
         };
+        /**
+         * IscsiApplyRequest
+         * @description `approved_plan` is the `plan_id` from `ports.previewed` that the operator ticked (ADR 0017).
+         *     The server refuses the apply without it, or when it does not match the held plan.
+         */
+        IscsiApplyRequest: {
+            /** Approved Plan */
+            approved_plan?: string | null;
+        };
         /** IscsiNetworkPlan */
         IscsiNetworkPlan: {
             /** Actions */
@@ -3164,6 +3190,11 @@ export interface components {
             gateway_window?: string[];
             /** Notes */
             notes?: string[];
+            /**
+             * Plan Id
+             * @default
+             */
+            plan_id: string;
             /** Removal Lines */
             removal_lines?: string[];
             /** Switch Handoff */
@@ -3261,6 +3292,53 @@ export interface components {
             /** Vlan Id */
             vlan_id: number;
         };
+        /** IscsiVlanApplyData */
+        IscsiVlanApplyData: {
+            result: components["schemas"]["IscsiVlanApplyResult"];
+        };
+        /** IscsiVlanApplyEvent */
+        IscsiVlanApplyEvent: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+            data: components["schemas"]["IscsiVlanApplyData"];
+            /** Event Id */
+            event_id?: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            event_type: "ports.iscsi.applied" | "ports.iscsi.apply.failed";
+            /** Message */
+            message: string;
+            phase: components["schemas"]["WorkflowPhase"];
+            /** Run Id */
+            run_id: string;
+        };
+        /**
+         * IscsiVlanApplyResult
+         * @description Result of an opt-in iSCSI VLAN apply on one array (ADR 0017 amended 2026-11-17, SPEC-024 R4/R5).
+         */
+        IscsiVlanApplyResult: {
+            /**
+             * Array
+             * @default
+             */
+            array: string;
+            /** Error */
+            error?: string | null;
+            /** Outcomes */
+            outcomes?: components["schemas"]["IscsiVlanOutcome"][];
+            /**
+             * Plan Id
+             * @default
+             */
+            plan_id: string;
+            /** Removals */
+            removals?: string[];
+        };
         /**
          * IscsiVlanCheck
          * @description One sheet row compared with `showport -iscsivlans` by the Verify step (R6). Read-only.
@@ -3307,6 +3385,27 @@ export interface components {
             netmask: string;
             /** Nsp */
             nsp: string;
+            /** Vlan Id */
+            vlan_id: number;
+        };
+        /**
+         * IscsiVlanOutcome
+         * @description What an apply did for one create (R4, ADR 0017 amended 2026-11-17). `failed`: sent, then refused
+         *     or not seen in the read-back; its removal line stays (R5).
+         */
+        IscsiVlanOutcome: {
+            /**
+             * Detail
+             * @default
+             */
+            detail: string;
+            /** Nsp */
+            nsp: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "created" | "exists" | "failed";
             /** Vlan Id */
             vlan_id: number;
         };
@@ -3817,7 +3916,7 @@ export interface components {
              * @description discriminator enum property added by openapi-typescript
              * @enum {string}
              */
-            event_type: "asbuilt.failed" | "asbuilt.started" | "operator.credentials_ready" | "operator.review_ready" | "phase.progress" | "replication.apply.started" | "replication.link_check.started" | "replication.verify.started" | "run.completed" | "run.created" | "snapshots.apply.started" | "snapshots.verify.started" | "step.completed" | "step.crashed" | "step.failed" | "step.stalled" | "step.started" | "storage.apply.started" | "storage.paths.checking" | "verify.failed" | "zoning.apply.started";
+            event_type: "asbuilt.failed" | "asbuilt.started" | "operator.credentials_ready" | "operator.review_ready" | "phase.progress" | "ports.iscsi.apply.started" | "replication.apply.started" | "replication.link_check.started" | "replication.verify.started" | "run.completed" | "run.created" | "snapshots.apply.started" | "snapshots.verify.started" | "step.completed" | "step.crashed" | "step.failed" | "step.stalled" | "step.started" | "storage.apply.started" | "storage.paths.checking" | "verify.failed" | "zoning.apply.started";
             /** Message */
             message: string;
             phase: components["schemas"]["WorkflowPhase"];
@@ -4869,7 +4968,7 @@ export interface components {
         /** RunEventList */
         RunEventList: {
             /** Events */
-            events: (components["schemas"]["PlainEvent"] | components["schemas"]["VerifyEvent"] | components["schemas"]["AsBuiltResultEvent"] | components["schemas"]["DiscoveryEvent"] | components["schemas"]["ZoningCheckEvent"] | components["schemas"]["ZoningPlanEvent"] | components["schemas"]["ZoningRenderedEvent"] | components["schemas"]["ZoningApplyEvent"] | components["schemas"]["PortsEvent"] | components["schemas"]["StoragePlanEvent"] | components["schemas"]["StorageResultEvent"] | components["schemas"]["PathsEvent"] | components["schemas"]["ReplicationPlanEvent"] | components["schemas"]["LinkCheckEvent"] | components["schemas"]["ReplicationResultEvent"] | components["schemas"]["ReplicationVerifyEvent"] | components["schemas"]["FailoverStartEvent"] | components["schemas"]["FailoverEvent"] | components["schemas"]["SnapshotPlanEvent"] | components["schemas"]["SnapshotResultEvent"] | components["schemas"]["SnapshotVerifyEvent"] | components["schemas"]["DeviceEvent"] | components["schemas"]["RetrustEvent"])[];
+            events: (components["schemas"]["PlainEvent"] | components["schemas"]["VerifyEvent"] | components["schemas"]["AsBuiltResultEvent"] | components["schemas"]["DiscoveryEvent"] | components["schemas"]["ZoningCheckEvent"] | components["schemas"]["ZoningPlanEvent"] | components["schemas"]["ZoningRenderedEvent"] | components["schemas"]["ZoningApplyEvent"] | components["schemas"]["PortsEvent"] | components["schemas"]["IscsiVlanApplyEvent"] | components["schemas"]["StoragePlanEvent"] | components["schemas"]["StorageResultEvent"] | components["schemas"]["PathsEvent"] | components["schemas"]["ReplicationPlanEvent"] | components["schemas"]["LinkCheckEvent"] | components["schemas"]["ReplicationResultEvent"] | components["schemas"]["ReplicationVerifyEvent"] | components["schemas"]["FailoverStartEvent"] | components["schemas"]["FailoverEvent"] | components["schemas"]["SnapshotPlanEvent"] | components["schemas"]["SnapshotResultEvent"] | components["schemas"]["SnapshotVerifyEvent"] | components["schemas"]["DeviceEvent"] | components["schemas"]["RetrustEvent"])[];
         };
         /** RunFromSheetRequest */
         RunFromSheetRequest: {
@@ -6827,6 +6926,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ArrayPortsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_iscsi_apply_runs__run_id__ports_iscsi_apply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["IscsiApplyRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RunResponse"];
                 };
             };
             /** @description Validation Error */

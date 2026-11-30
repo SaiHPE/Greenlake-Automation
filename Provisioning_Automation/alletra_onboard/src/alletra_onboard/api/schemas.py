@@ -525,3 +525,10 @@ class ZoningApplyRequest(BaseModel):
 
     approved_plan: str | None = None
 
+
+class IscsiApplyRequest(BaseModel):
+    """`approved_plan` is the `plan_id` from `ports.previewed` that the operator ticked (ADR 0017).
+    The server refuses the apply without it, or when it does not match the held plan."""
+
+    approved_plan: str | None = None
+

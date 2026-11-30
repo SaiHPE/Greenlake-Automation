@@ -17,8 +17,9 @@ import {
   RunEvent,
   RunRecord,
 } from '../api';
-import { latestOf } from '../events';
+import { isOf, latestOf } from '../events';
 import { CodeBlock, EmptyState, Guidance, Section, mono } from '../ui/blocks';
+import { IscsiVlanApplyView } from '../ui/IscsiVlanApplyView';
 import { InlineNotification, NotesList } from '../ui/primitives';
 import { NoValue, RESULT, ResultWord, StatusIndicator } from '../ui/status';
 import { useStepContext } from '../ui/StepContext';
@@ -108,7 +109,7 @@ function PlanTables({ section }: { section: IscsiSection }) {
       {lines.length > 0 && (
         <PasteBlock title="The array's command lines" text={section.commands_text ?? lines.join('\n') + '\n'} file="iscsi-vlan-commands.txt" bare>
           <Text size="small" color="text-weak">
-            The tool does not send these yet. Pasted on the array&apos;s CLI they add the addresses above, without a gateway and without taking
+            Paste these on the array&apos;s CLI or use the optional apply panel below. They add the addresses above, without a gateway and without taking
             a port offline, so the hosts logged in keep their sessions. Each line carries -vlan: without it the line would change the
             port&apos;s untagged address and cut off the hosts logged in on it.
           </Text>
@@ -284,6 +285,7 @@ export function ArrayPortsStep({ runId, run, events, onDone }: Props) {
   const running = run?.status === 'running' && run.current_phase === 'STORAGE_PORTS';
 
   const latest = latestOf(events, ...PORTS_EVENTS);
+  const latestApply = latestOf(events, 'ports.iscsi.applied', 'ports.iscsi.apply.failed');
   const failed = latest?.event_type === 'ports.preview.failed';
   const section = latest?.data?.iscsi ?? null;
   const peer = latest?.data?.peer ?? null;
@@ -299,7 +301,7 @@ export function ArrayPortsStep({ runId, run, events, onDone }: Props) {
     getArrayPorts(runId)
       .then(setPorts)
       .catch((exc: unknown) => setError(exc instanceof Error ? exc.message : String(exc)));
-  }, [runId, latest?.event_id]);
+  }, [runId, latest?.event_id, latestApply?.event_id]);
 
   // R8: with nothing on either tab the step reads nothing and is complete; record that once.
   useEffect(() => {
@@ -324,7 +326,9 @@ export function ArrayPortsStep({ runId, run, events, onDone }: Props) {
   const peerFindings = (peerPlan?.blockers.length ?? 0) + (peer?.result?.error ? 1 : 0);
   const nothing = ports !== null && rows.length === 0 && !peerIntent;
   const anyPlan = Boolean(plan || peerPlan);
-  const stale = Boolean(plan) && ports !== null && !ports.iscsi_plan_held && rows.length > 0;
+  const appliedThisPlan = Boolean(plan?.plan_id && latestApply?.data?.result?.plan_id === plan.plan_id);
+  const applyIsNewest = Boolean(latestApply && (!latest || events.indexOf(latestApply) > events.indexOf(latest)));
+  const stale = Boolean(plan) && !appliedThisPlan && ports !== null && !ports.iscsi_plan_held && rows.length > 0;
   const peerStale = Boolean(peerPlan) && ports !== null && !ports.peer_plan_held && Boolean(peerIntent);
   const hhmm = (iso?: string) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
 
@@ -340,14 +344,28 @@ export function ArrayPortsStep({ runId, run, events, onDone }: Props) {
     open.length || findings ? `Plan ready: ${[...open, `${findings} conflict${findings === 1 ? '' : 's'}`].join(', ')}` : 'Set up: all in place';
   const time = hhmm(latest?.created_at);
 
-  // One status line for both sections (SPEC-030 R2): a read that failed, then the plan, then all in place.
+  // One status line for both sections (SPEC-030 R2): a read that failed, then the apply/plan, then all in place.
   const readErrors = [rows.length > 0 ? iscsiError : null, peerError].filter((e): e is string => Boolean(e));
   const inPlace = [
     plan && !iscsiError ? 'iSCSI address' : '',
     peerPlan && !peerError ? 'peer port' : '',
   ].filter(Boolean);
   let status: StepStatus | undefined;
-  if (readErrors.length) {
+  if (applyIsNewest && latestApply && isOf(latestApply, 'ports.iscsi.apply.failed')) {
+    status = {
+      state: 'failed',
+      title: 'iSCSI VLAN apply stopped with an error',
+      message: latestApply.data.result.error ?? latestApply.message,
+      time: hhmm(latestApply.created_at),
+    };
+  } else if (applyIsNewest && latestApply && isOf(latestApply, 'ports.iscsi.applied') && !sets && !peerFindings) {
+    status = {
+      state: 'complete',
+      title: 'iSCSI VLAN addresses applied and verified',
+      message: latestApply.message,
+      time: hhmm(latestApply.created_at),
+    };
+  } else if (readErrors.length) {
     status = {
       state: 'failed',
       title: rows.length > 0 && iscsiError ? 'The array could not be read' : 'The peer ports could not be read',
@@ -360,7 +378,9 @@ export function ArrayPortsStep({ runId, run, events, onDone }: Props) {
       title: planTitle,
       message: findings
         ? 'Resolve each conflict on the sheet or on the array, never with the tool, then read the array again.'
-        : 'The tool does not set these up yet: paste the commands on the array\'s CLI, then read the array again.',
+        : sets
+          ? 'Paste the peer-port commands on the array\'s CLI (and apply or paste the iSCSI VLAN commands), then read the array again.'
+          : 'Paste the commands on the array\'s CLI or apply the iSCSI VLAN addresses below, then read the array again if needed.',
       time,
     };
   } else if (anyPlan) {
@@ -429,6 +449,16 @@ export function ArrayPortsStep({ runId, run, events, onDone }: Props) {
           {rows.length > 0 && <SheetRows rows={rows} />}
           {rows.length > 0 && iscsiError && <Text size="small" color="text-weak">Not read: nothing was planned for the iSCSI addresses.</Text>}
           {section && !iscsiError && <PlanTables section={section} />}
+          {rows.length > 0 && (
+            <IscsiVlanApplyView
+              runId={runId}
+              plan={plan ?? null}
+              planHeld={Boolean(ports?.iscsi_plan_held)}
+              events={events}
+              running={running}
+              onReadAgain={read}
+            />
+          )}
         </Box>
       )}
 

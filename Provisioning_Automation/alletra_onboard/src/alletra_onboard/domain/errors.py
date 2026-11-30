@@ -15,6 +15,10 @@ class ArrayCliError(DeviceError):
     """Couldn't connect, authenticate, or run a command on the array over SSH."""
 
 
+class ArrayCliRefused(ArrayCliError):
+    """An array SSH command was refused by the allowlist, write-form grammar, or approved-plan object scope."""
+
+
 class WsapiError(DeviceError):
     """Couldn't reach, authenticate to, or drive WSAPI v1 on the array."""
 

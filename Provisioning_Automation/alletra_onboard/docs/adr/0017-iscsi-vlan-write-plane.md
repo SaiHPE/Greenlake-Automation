@@ -6,10 +6,14 @@
 go on its one array-port write client) · **Keeps:** ADR 0001 (the read client stays read-only), ADR
 0012 (no switch writes), ADR 0015 (`ArrayRcCliClient` is not widened)
 
-**Built:** the first slice (point 4) on 2026-11-17, pending live run: no write client, no tick, no
-apply button, no allowlist change. Points 5 and 6 are not started. **Amended 2026-11-17** (the
-owner's decision after the live check, *Amendment* at the end): the tool's lines add the VLAN address
-without a gateway; a gateway goes in a separate change-window set the tool never sends.
+**Built:** first slice (point 4) on 2026-11-17 (live-checked on rack13-ARCUS 2026-11-17); opt-in
+direct apply (point 6 as amended below) **live-verified 2026-11-30 on rack13 `1:4:2`** (free port with no untagged address or sessions, 23/0, `docs/validation/2026-11-30-bl25-iscsi-vlan-apply-live.md`; a port carrying an untagged address with sessions remains owed):
+`ArrayPortCliClient` (`adapters/array/port_cli_client.py`), `application/provisioning/port_writer_factory.py`,
+`application/provisioning/iscsi_vlan_apply.py`, `POST /runs/{run_id}/ports/iscsi/apply`, and
+`frontend/src/ui/IscsiVlanApplyView.tsx`. Copy-paste remains visible and usable by default, and the
+change-window gateway set is never sent by the tool. **Amended 2026-11-17** (the owner's decision
+after the live check, *Amendment* at the end): the tool's lines add the VLAN address without a
+gateway; a gateway goes in a separate change-window set the tool never sends.
 
 Proposed on 2026-11-16 as *"A, if a live probe confirms it; otherwise C"*. On 2026-11-17 the owner
 took C now, with the changes a review recommended: the forms go on ADR 0025's one array-port client,
@@ -197,3 +201,23 @@ hand, asked nothing; `showport -iscsivlans` showed VLAN 2999 without a gateway; 
 called it *exists*, Verify *present* with the gateway note, and the as-built kept the change-window
 lines. The printed removal line put `showport -iscsivlans` and `showport -iscsi` back as they were. The
 change-window set was not run, by decision.
+
+## Gate configuration and ceiling changes for the opt-in apply (STANDARD rules 3 and 4)
+
+Implementing the opt-in apply (live-verified 2026-11-30 on rack13 `1:4:2` via `lab/iscsi_vlan_apply_lab.py`) authorises
+three import-linter contract edits (`ALLOW_CONFIG=1`), matching ADR 0031 and ADR 0033:
+
+- `pyproject.toml`: add `S2-port-writer` (`adapters.array.port_cli_client` imported only by
+  `application.provisioning.port_writer_factory`) and `S2-port-factory`
+  (`application.provisioning.port_writer_factory` imported only by
+  `application.provisioning.iscsi_vlan_apply`).
+- `quality/imports-type-only.toml`: add `alletra_onboard.application.provisioning.port_writer_factory`
+  to `L3-clients-only` `allowed_importers`.
+
+Wiring the opt-in apply into three already-listed files without deleting or shortening any existing
+comments raises their `[file-size]` ceilings in `quality/ceilings.toml` (`ALLOW_LISTS=1`), while
+removing the pre-existing `ArrayPortsSteps._run_ports_preview :: PLR0915` complexity ceiling:
+
+- `frontend/src/api.ts`: 20,308 → 20,536 (+228)
+- `src/alletra_onboard/application/documents/steps.py`: 18,699 → 19,177 (+478)
+- `src/alletra_onboard/application/provisioning/steps.py`: 27,374 → 28,216 (+842)

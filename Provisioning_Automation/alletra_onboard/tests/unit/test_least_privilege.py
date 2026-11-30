@@ -17,6 +17,7 @@ from pydantic import SecretStr
 
 from alletra_onboard.adapters import device_trust
 from alletra_onboard.adapters.array import wsapi_client
+from alletra_onboard.adapters.array.port_cli_client import ArrayPortCliClient
 from alletra_onboard.adapters.array.rc_cli_client import ArrayRcCliClient
 from alletra_onboard.adapters.array.snap_cli_client import ArraySnapCliClient
 from alletra_onboard.adapters.array.wsapi_client import WsapiReader
@@ -25,6 +26,7 @@ from alletra_onboard.adapters.persistence.sqlite import SqliteRunStore
 from alletra_onboard.api.app import create_app
 from alletra_onboard.application.provisioning import storage_provision
 from alletra_onboard.application.provisioning.clients import make_wsapi
+from alletra_onboard.application.provisioning.port_writer_factory import make_port_writer
 from alletra_onboard.application.replication import failover as replication_failover
 from alletra_onboard.application.replication.clients import make_rc_writer
 from alletra_onboard.application.runs.coordinator import RunBusyError, StepPreconditionError
@@ -36,7 +38,12 @@ from alletra_onboard.config import Settings
 from alletra_onboard.domain.approval import Approval, ApprovalError
 from alletra_onboard.domain.discovery import DiscoveryReport, HostHba
 from alletra_onboard.domain.models import ArrayWorkItem, DsccSetupConfig, NetworkConfig, RunMode
-from alletra_onboard.domain.plan_objects import RcPlanObjects, SnapPlanObjects
+from alletra_onboard.domain.plan_objects import (
+    IscsiVlanTarget,
+    PortPlanObjects,
+    RcPlanObjects,
+    SnapPlanObjects,
+)
 from alletra_onboard.domain.provisioning import (
     ExportRequest,
     HostSetRequest,
@@ -284,6 +291,10 @@ def test_missing_wrong_purpose_wrong_side_and_wrong_run_produce_zero_writes(tmp_
     ).run_id
     rc_objs = RcPlanObjects(ports=frozenset({"0:4:4"}))
     snap_objs = SnapPlanObjects(schedules=frozenset({("s1", "vol_reviewed")}))
+    port_objs = PortPlanObjects(
+        families=frozenset({"iscsi_vlan"}),
+        iscsi_vlans=(IscsiVlanTarget(nsp="0:4:2", vlan_id=2999, ip="192.0.2.10", netmask="255.255.255.0"),),
+    )
 
     # Missing approval (None) -> refused at real factories and direct writer constructors, zero writes.
     none_approval: Any = None
@@ -294,11 +305,15 @@ def test_missing_wrong_purpose_wrong_side_and_wrong_run_produce_zero_writes(tmp_
     with pytest.raises(ApprovalError):
         make_snap_writer(none_approval, snap_objs)
     with pytest.raises(ApprovalError):
+        make_port_writer(none_approval, port_objs)
+    with pytest.raises(ApprovalError):
         WsapiWriter("192.0.2.1", "3paradm", "pw", approval=none_approval)
     with pytest.raises(ApprovalError):
         ArrayRcCliClient("192.0.2.1", "3paradm", "pw", approval=none_approval, objects=rc_objs)
     with pytest.raises(ApprovalError):
         ArraySnapCliClient("192.0.2.1", "3paradm", "pw", approval=none_approval, objects=snap_objs)
+    with pytest.raises(ApprovalError):
+        ArrayPortCliClient(none_approval, port_objs)
     with pytest.raises(ApprovalError):
         replication_failover.run_failover_test(none_approval, "zz_rc_test_rcg")
 
@@ -310,15 +325,27 @@ def test_missing_wrong_purpose_wrong_side_and_wrong_run_produce_zero_writes(tmp_
         make_rc_writer(storage_app, "A", rc_objs)
     with pytest.raises(ApprovalError, match="storage, not snapshots"):
         make_snap_writer(storage_app, snap_objs)
+    with pytest.raises(ApprovalError, match="storage, not iscsi_vlans"):
+        make_port_writer(storage_app, port_objs)
     with pytest.raises(ApprovalError, match="does not include array B"):
         make_wsapi_writer(storage_app, "storage", "B")
+
+    # Cross-writer isolation: an iscsi_vlans approval cannot build any other writer.
+    storage_app.spent = True
+    iscsi_app = service.coordinator.issue_approval(run1, "iscsi_vlans", {"A": _creds("192.0.2.1")})
+    with pytest.raises(ApprovalError, match="iscsi_vlans, not storage"):
+        make_wsapi_writer(iscsi_app, "storage", "A")
+    with pytest.raises(ApprovalError, match="iscsi_vlans, not rc_partnership"):
+        make_rc_writer(iscsi_app, "A", rc_objs)
+    with pytest.raises(ApprovalError, match="iscsi_vlans, not snapshots"):
+        make_snap_writer(iscsi_app, snap_objs)
 
     # Wrong run -> coordinator refuses to spawn run2 with run1's approval.
     async def _noop() -> None:
         return None
 
     with pytest.raises(ApprovalError, match="not valid for this run"):
-        service.coordinator.spawn(run2, _noop(), approval=storage_app)
+        service.coordinator.spawn(run2, _noop(), approval=iscsi_app)
 
     assert wsapi_writes == []
     assert ssh_writes == []
@@ -329,6 +356,10 @@ def test_spent_approval_blocks_every_writer_with_zero_writes(tmp_path, monkeypat
     service, run1 = _service_and_run(tmp_path, replication=True)
     rc_objs = RcPlanObjects(ports=frozenset({"0:4:4"}))
     snap_objs = SnapPlanObjects(schedules=frozenset({("s1", "vol_reviewed")}))
+    port_objs = PortPlanObjects(
+        families=frozenset({"iscsi_vlan"}),
+        iscsi_vlans=(IscsiVlanTarget(nsp="0:4:2", vlan_id=2999, ip="192.0.2.10", netmask="255.255.255.0"),),
+    )
 
     storage_app = service.coordinator.issue_approval(run1, "storage", {"A": _creds("192.0.2.1")})
     with make_wsapi_writer(storage_app, "storage", "A") as writer:
@@ -357,6 +388,14 @@ def test_spent_approval_blocks_every_writer_with_zero_writes(tmp_path, monkeypat
             snap_cli.write('createsched -f "createsv -f -ro -exp 24h @vvname@.@y@@m@@d@@H@@M@@S@ vol_reviewed" "0 * * * *" s1')
     with pytest.raises(ApprovalError, match="already been used"):
         make_snap_writer(snap_app, snap_objs)
+
+    port_app = service.coordinator.issue_approval(run1, "iscsi_vlans", {"A": _creds("192.0.2.1")})
+    with make_port_writer(port_app, port_objs) as port_cli:
+        port_app.spent = True
+        with pytest.raises(ApprovalError, match="already been used"):
+            port_cli.write("controliscsiport addr 192.0.2.10 255.255.255.0 -vlan 2999 -f 0:4:2")
+    with pytest.raises(ApprovalError, match="already been used"):
+        make_port_writer(port_app, port_objs)
 
     assert wsapi_writes == []
     assert ssh_writes == []
@@ -572,6 +611,7 @@ async def test_partnership_service_apply_passes_rc_partnership_approval_for_both
 def test_writer_factory_modules_do_not_reexport_writer_classes() -> None:
     """STANDARD S2: apply modules may only obtain writers through the approval-checked factories,
     never by importing the writer class directly from the factory module at runtime."""
+    from alletra_onboard.application.provisioning import port_writer_factory
     from alletra_onboard.application.replication import clients as rc_clients
     from alletra_onboard.application.runs import writer_clients
     from alletra_onboard.application.snapshots import clients as snap_clients
@@ -582,4 +622,6 @@ def test_writer_factory_modules_do_not_reexport_writer_classes() -> None:
     assert not hasattr(rc_clients, "ArrayRcCliClient")
     assert snap_clients.__all__ == ["make_snap_writer"]
     assert not hasattr(snap_clients, "ArraySnapCliClient")
+    assert port_writer_factory.__all__ == ["make_port_writer"]
+    assert not hasattr(port_writer_factory, "ArrayPortCliClient")
 

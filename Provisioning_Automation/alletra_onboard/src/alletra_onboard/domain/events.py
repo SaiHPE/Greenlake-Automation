@@ -18,7 +18,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from alletra_onboard.domain.discovery import DiscoveryReport
 from alletra_onboard.domain.models import VerificationReport
-from alletra_onboard.domain.network import IscsiNetworkPlan, IscsiVlanRequest, PortNetworkView
+from alletra_onboard.domain.network import (
+    IscsiNetworkPlan,
+    IscsiVlanApplyResult,
+    IscsiVlanRequest,
+    PortNetworkView,
+)
 from alletra_onboard.domain.peer_ports import (
     PeerPortPlan,
     PeerPortRequest,
@@ -161,6 +166,10 @@ class PortsData(BaseModel):
     peer: PeerSection | None = None
 
 
+class IscsiVlanApplyData(BaseModel):
+    result: IscsiVlanApplyResult
+
+
 class StoragePlanData(BaseModel):
     plan: ProvisioningPlan
 
@@ -259,6 +268,9 @@ ZONING_APPLY_FAILED = _event("zoning.apply.failed", ZoningApplyData)
 PORTS_PREVIEWED = _event("ports.previewed", PortsData)
 PORTS_PREVIEW_FAILED = _event("ports.preview.failed", PortsData)
 PORTS_COMPLETED = _event("ports.completed", PortsData)
+PORTS_ISCSI_APPLY_STARTED = _plain("ports.iscsi.apply.started")
+PORTS_ISCSI_APPLIED = _event("ports.iscsi.applied", IscsiVlanApplyData)
+PORTS_ISCSI_APPLY_FAILED = _event("ports.iscsi.apply.failed", IscsiVlanApplyData)
 STORAGE_PREVIEWED = _event("storage.previewed", StoragePlanData)
 STORAGE_PREVIEW_FAILED = _event("storage.preview.failed", StoragePlanData)
 STORAGE_APPLY_STARTED = _plain("storage.apply.started")

@@ -399,20 +399,30 @@ def sessions_by_port(showhost_d: str) -> dict[str, int]:
     return out
 
 
-def read_port_network(creds: EndpointCreds, *, array_cli_factory: Callable = make_array_cli) -> PortNetworkView:
-    """R2: one SSH session over the read-only client (ADR 0001), every read already allowed. A failed
-    login or read raises: the plan is not built on half a read."""
-    with array_cli_factory(creds) as cli:
-        sysinfo = parse_showsys(_read(cli, "showsys"))
-        roles, _node_wwn = parse_showport_roles(_read(cli, "showport"))
-        iscsi_ports = parse_showport_iscsi(_read(cli, "showport -iscsi"))
-        vlans_text = _read(cli, "showport -iscsivlans")
-        vlans = parse_iscsi_vlans(vlans_text)
-        iscsi_ports = untagged_addresses(iscsi_ports, parse_iscsi_untagged_ports(vlans_text), vlans)
-        rcip = parse_showport_rcip(_read(cli, "showport -rcip"))
-        files = parse_file_ports(_read(cli, "showport -file"))
-        mgmt_ip, mgmt_netmask = parse_shownet_mgmt(_read(cli, "shownet"))
-        sessions = sessions_by_port(_read(cli, "showhost -d"))
+PORT_NETWORK_READS: tuple[str, ...] = (
+    "showsys",
+    "showport",
+    "showport -iscsi",
+    "showport -iscsivlans",
+    "showport -rcip",
+    "showport -file",
+    "shownet",
+    "showhost -d",
+)
+
+
+def build_port_network_view(outputs: dict[str, str], fallback_name: str = "") -> PortNetworkView:
+    """Pure parser for R2's 8 read-only commands; shared by `read_port_network` and apply pre-flight."""
+    sysinfo = parse_showsys(outputs["showsys"])
+    roles, _node_wwn = parse_showport_roles(outputs["showport"])
+    iscsi_ports = parse_showport_iscsi(outputs["showport -iscsi"])
+    vlans_text = outputs["showport -iscsivlans"]
+    vlans = parse_iscsi_vlans(vlans_text)
+    iscsi_ports = untagged_addresses(iscsi_ports, parse_iscsi_untagged_ports(vlans_text), vlans)
+    rcip = parse_showport_rcip(outputs["showport -rcip"])
+    files = parse_file_ports(outputs["showport -file"])
+    mgmt_ip, mgmt_netmask = parse_shownet_mgmt(outputs["shownet"])
+    sessions = sessions_by_port(outputs["showhost -d"])
     other: dict[str, str] = {}
     for port in rcip:
         if port.ip:
@@ -421,10 +431,22 @@ def read_port_network(creds: EndpointCreds, *, array_cli_factory: Callable = mak
         if port.address:
             other.setdefault(port.address, f"file port {port.node}:{port.slot}:{port.card_port}")
     return PortNetworkView(
-        name=sysinfo.get("name", "") or creds.host, mgmt_ip=mgmt_ip, mgmt_netmask=mgmt_netmask,
+        name=sysinfo.get("name", "") or fallback_name, mgmt_ip=mgmt_ip, mgmt_netmask=mgmt_netmask,
         roles=roles, iscsi_ports=iscsi_ports, vlans=vlans, other_addresses=other,
         sessions={nsp: sessions.get(nsp, 0) for nsp in (p.nsp for p in iscsi_ports)},
     )
+
+
+def read_port_network_on(cli, fallback_name: str = "") -> PortNetworkView:
+    """Run R2's 8 read-only commands over an already-open CLI session and build `PortNetworkView`."""
+    return build_port_network_view({cmd: _read(cli, cmd) for cmd in PORT_NETWORK_READS}, fallback_name)
+
+
+def read_port_network(creds: EndpointCreds, *, array_cli_factory: Callable = make_array_cli) -> PortNetworkView:
+    """R2: one SSH session over the read-only client (ADR 0001), every read already allowed. A failed
+    login or read raises: the plan is not built on half a read."""
+    with array_cli_factory(creds) as cli:
+        return read_port_network_on(cli, creds.host)
 
 
 def read_iscsi_vlans(creds: EndpointCreds, *, array_cli_factory: Callable = make_array_cli) -> list[IscsiVlanInterface]:

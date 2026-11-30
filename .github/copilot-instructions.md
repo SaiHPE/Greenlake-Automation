@@ -11,7 +11,8 @@ The rules that matter most, in short:
   (approval-gated, 5 exact prompt-free forms, pre-flight guards, pre-write undo, read-back). Array
   SSH is read-only through an allowlist; array writes go through WSAPI after operator approval, or
   via an ADR 0025 write-scoped SSH client: ADR 0015's `ArrayRcCliClient` (Remote Copy ports and
-  targets) and ADR 0016's `ArraySnapCliClient` (snapshot schedules, one `createsched -f` form).
+  targets), ADR 0016's `ArraySnapCliClient` (snapshot schedules, one `createsched -f` form), and
+  ADR 0017's `ArrayPortCliClient` (opt-in iSCSI VLANs, one `controliscsiport addr ... -vlan <1..4094> -f <n:s:p>` form).
 - A run is one array. Steps and modes come from `domain/workflow.py` only.
 - No secrets, customer names or customer addresses in git. Never commit `frontend/dist`.
 - Tests use fakes and captured output only. "Done" means run live on lab hardware.
