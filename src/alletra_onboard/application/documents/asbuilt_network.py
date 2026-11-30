@@ -306,15 +306,55 @@ def _add_iscsi_vlan_table(doc, name: str, data: AsBuiltData, vlans: list[IscsiVl
                 "By this run" if (v.nsp, v.vlan_id) in set_up else "Already there"] for v in vlans])
 
 
+def _iscsi_apply_records(data: AsBuiltData) -> list[dict]:
+    if data.iscsi_applies:
+        return list(data.iscsi_applies)
+    return [data.iscsi_apply] if data.iscsi_apply else []
+
+
+def _merge_iscsi_removals(applies: list[dict]) -> list[str]:
+    """Merge iSCSI VLAN removal commands across every apply in the run (newest apply first, deduplicated)."""
+    merged: list[str] = []
+    for res in reversed(applies):
+        for line in res.get("removals") or []:
+            if line not in merged:
+                merged.append(line)
+    return merged
+
+
+def _add_iscsi_apply_summary(doc, applies: list[dict]) -> None:
+    add_para(doc, "iSCSI VLANs applied", bold=True)
+    latest = applies[-1]
+    if latest.get("error"):
+        add_para(doc, f"Opt-in iSCSI VLAN apply reported an error: {latest['error']}")
+    else:
+        add_para(doc, "The operator opted in to add the approved VLAN-tagged iSCSI addresses directly on the array.")
+    by_iface: dict[tuple[str, object], dict] = {}
+    for res in applies:
+        for outcome in res.get("outcomes") or []:
+            by_iface[(outcome.get("nsp") or "", outcome.get("vlan_id"))] = outcome
+    for outcome in by_iface.values():
+        detail = f" · {outcome['detail']}" if outcome.get("detail") else ""
+        add_para(doc, f"{outcome.get('nsp', '')} VLAN {outcome.get('vlan_id', '')}: {outcome.get('status', 'unknown')}{detail}")
+    removals = _merge_iscsi_removals(applies)
+    if removals:
+        add_para(doc, "iSCSI VLAN removal command set", bold=True)
+        add_para(doc, "Reverses the VLAN-tagged iSCSI addresses this run added on the array, last added first. "
+                      "Removing an interface ends every iSCSI session on it. Check `showhost -d` first. "
+                      "The tool never runs these.")
+        add_mono(doc, removals)
+
+
 def add_iscsi_network_section(doc, data: AsBuiltData, warnings: list[str]) -> None:
     """SPEC-024 R7: when the array has a VLAN-tagged iSCSI address or the sheet asks for one: every
     interface on every iSCSI port with the port's state (showport -iscsivlans has no State column),
     whether this run set it up, then the sentences for the network team."""
     command = "showport -iscsivlans"
     rows = data.iscsi_network_rows
+    applies = _iscsi_apply_records(data)
     vlans, unreadable = _read_iscsi_vlans(data.showport_iscsivlans)
     # A read that failed cannot say the array has no interface, so the section names the failure.
-    if not vlans and not rows and not unreadable and command not in data.read_errors:
+    if not vlans and not rows and not applies and not unreadable and command not in data.read_errors:
         return
     add_h1(doc, "iSCSI network")
     if read_failed(doc, data.read_errors, command, warnings):
@@ -330,6 +370,8 @@ def add_iscsi_network_section(doc, data: AsBuiltData, warnings: list[str]) -> No
     if absent:
         add_para(doc, "Asked for on the sheet but not on the array: "
                       + ", ".join(f"{r.get('nsp')} VLAN {r.get('vlan_id')} ({r.get('ip')})" for r in absent) + ".")
+    if applies:
+        _add_iscsi_apply_summary(doc, applies)
     _add_pending_iscsi_gateways(doc, rows, vlans)
     sentences = switch_handoff_for(name, vlans)
     if sentences:

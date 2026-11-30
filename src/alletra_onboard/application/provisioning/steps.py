@@ -22,6 +22,7 @@ import structlog
 from alletra_onboard.application.provisioning import (
     apply,
     iscsi_network,
+    iscsi_vlan_apply,
     peer_ports,
     peer_ports_read,
     storage_provision,
@@ -44,7 +45,7 @@ from alletra_onboard.domain.approval import Approval
 from alletra_onboard.domain.discovery import DiscoveryReport
 from alletra_onboard.domain.errors import DeviceError
 from alletra_onboard.domain.models import RunRecord, RunStatus, WorkflowPhase
-from alletra_onboard.domain.network import IscsiNetworkPlan, IscsiVlanRequest, PortNetworkView
+from alletra_onboard.domain.network import IscsiNetworkPlan, IscsiVlanRequest
 from alletra_onboard.domain.peer_ports import (
     PeerPortAction,
     PeerPortIntent,
@@ -289,7 +290,7 @@ class ArrayPortsSteps:
         # Each plan, held with the read and the sheet rows it came from (LESSONS 6): in memory only, so a
         # restart withdraws it, a new read replaces it, and rows that differ from the run's sheet void it.
         # The applies (the later slices) act only on a plan this still holds.
-        self._iscsi: dict[str, tuple[IscsiNetworkPlan, PortNetworkView, list[IscsiVlanRequest]]] = {}
+        self._iscsi: dict[str, iscsi_vlan_apply.IscsiVlanInputs] = {}
         self._peer: dict[str, tuple[PeerPortPlan, PeerPortView, PeerPortIntent]] = {}
 
     def iscsi_rows(self, run_id: str) -> list[IscsiVlanRequest]:
@@ -302,11 +303,13 @@ class ArrayPortsSteps:
         entry = self._iscsi.get(run_id)
         if entry is None:
             return None
-        plan, _view, rows = entry
-        if rows != self.iscsi_rows(run_id):
+        if entry.requests != self.iscsi_rows(run_id):
             self._iscsi.pop(run_id, None)
             return None
-        return plan
+        return entry.plan
+
+    def start_iscsi_apply(self, run_id: str, *, approved_plan: str | None) -> RunRecord:
+        return iscsi_vlan_apply.start_approved_apply(self._coord, run_id, self._iscsi, approved_plan)
 
     def held_peer_plan(self, run_id: str) -> PeerPortPlan | None:
         entry = self._peer.get(run_id)
@@ -333,6 +336,68 @@ class ArrayPortsSteps:
         coord.spawn(run_id, self._run_ports_preview(run, intent))
         return run
 
+    async def _preview_iscsi(
+        self, run_id: str, intent,
+    ) -> tuple[events.IscsiSection, str, bool, str, str, str]:
+        rows = list(intent.iscsi_network)
+        try:
+            view = await asyncio.to_thread(iscsi_network.read_port_network, intent.array)
+        except (DeviceError, ValueError) as exc:  # the step reports; nothing is planned on half a read
+            err = f"Could not read {intent.array.host}: {exc}. Nothing was planned. Read the array again."
+            return events.IscsiSection(requests=rows, error=err), "", False, "", "", err
+        plan = iscsi_network.plan_iscsi_vlans(rows, view)
+        adds = sum(1 for a in plan.actions if a.state == "create")
+        conflicts = sum(1 for a in plan.actions if a.state == "conflict")
+        there = len(plan.actions) - adds - conflicts
+        if adds > 0 and conflicts == 0 and not plan.blockers:
+            plan = plan.model_copy(update={"plan_id": new_plan_id()})
+        self._iscsi[run_id] = iscsi_vlan_apply.IscsiVlanInputs(plan=plan, view_before=view, requests=rows)
+        section = events.IscsiSection(
+            requests=rows, view=view, plan=plan,
+            commands_text=iscsi_network.command_set_text(plan),
+            removals_text=iscsi_network.removal_set_text(plan),
+            gateway_text=iscsi_network.gateway_set_text(plan),
+        )
+        return (
+            section,
+            plan.array or "",
+            bool(adds or conflicts),
+            f"{adds} to add, {conflicts} conflict(s), {there} already there",
+            f"all {there} iSCSI address(es) the sheet asks for are on the array",
+            "",
+        )
+
+    async def _preview_peer(
+        self, run_id: str, intent, name: str,
+    ) -> tuple[events.PeerSection, bool, str, str, str]:
+        peer = intent.peer_ports
+        view = await asyncio.to_thread(peer_ports_read.read_view, intent.array)
+        if view.read_error:
+            err = f"{view.read_error}. Nothing was planned for the peer ports. Read the array again."
+            return events.PeerSection(requests=list(peer.ports), error=err), False, "", "", err
+        zones = self._active_zones(run_id)
+        plan = peer_ports.plan_peer_ports(peer, view, zones)
+        result = None
+        before = self._before_the_paste(run_id, peer)
+        if before is not None and peer_ports.changed_since(before[0], before[1], view):
+            result = peer_ports.read_back_peer_ports(before[0], before=before[1], after=view)
+        self._peer[run_id] = (plan, view, peer)
+        removals = peer_ports.planned_removals(plan)
+        section = events.PeerSection(
+            requests=list(peer.ports), view=view, plan=plan, result=result, removals=removals,
+            zones_checked=zones is not None,
+            commands_text=peer_ports.command_set_text(plan, name),
+            removals_text=peer_ports.removal_set_text(removals, name),
+            result_removals_text=peer_ports.removal_set_text(result.removals, name) if result else "",
+        )
+        sets = sum(1 for a in plan.actions if a.state == "create")
+        peers = sum(1 for a in plan.actions if a.state == "exists")
+        conflicts = sum(1 for a in plan.actions if a.state == "conflict")
+        pending = bool(sets or plan.blockers or (result and result.error))
+        summary = (f"peer ports: {sets} to set, {peers} already peer, {conflicts} conflict(s)"
+                   + (f", {len(result.changed)} set since the plan" if result else ""))
+        return section, pending, summary, f"all {peers} peer port(s) the sheet asks for are in peer mode", ""
+
     async def _run_ports_preview(self, run: RunRecord, intent) -> None:
         coord = self._coord
         phase = WorkflowPhase.STORAGE_PORTS
@@ -347,60 +412,23 @@ class ArrayPortsSteps:
         data = events.PortsData()
 
         if intent.iscsi_network:
-            rows = list(intent.iscsi_network)
-            try:
-                view = await asyncio.to_thread(iscsi_network.read_port_network, intent.array)
-            except (DeviceError, ValueError) as exc:  # the step reports; nothing is planned on half a read
-                err = f"Could not read {intent.array.host}: {exc}. Nothing was planned. Read the array again."
-                data.iscsi = events.IscsiSection(requests=rows, error=err)
+            data.iscsi, array_name, sec_pending, sec_summary, sec_done, err = await self._preview_iscsi(run.run_id, intent)
+            if err:
                 failures.append(err)
             else:
-                plan = iscsi_network.plan_iscsi_vlans(rows, view)
-                self._iscsi[run.run_id] = (plan, view, rows)
-                data.iscsi = events.IscsiSection(
-                    requests=rows, view=view, plan=plan,
-                    commands_text=iscsi_network.command_set_text(plan),
-                    removals_text=iscsi_network.removal_set_text(plan),
-                    gateway_text=iscsi_network.gateway_set_text(plan),
-                )
-                name = plan.array or name
-                adds = sum(1 for a in plan.actions if a.state == "create")
-                conflicts = sum(1 for a in plan.actions if a.state == "conflict")
-                there = len(plan.actions) - adds - conflicts
-                pending = pending or bool(adds or conflicts)
-                summary.append(f"{adds} to add, {conflicts} conflict(s), {there} already there")
-                done.append(f"all {there} iSCSI address(es) the sheet asks for are on the array")
+                name = array_name or name
+                pending = pending or sec_pending
+                summary.append(sec_summary)
+                done.append(sec_done)
 
         if intent.peer_ports is not None:
-            peer = intent.peer_ports
-            view = await asyncio.to_thread(peer_ports_read.read_view, intent.array)
-            if view.read_error:
-                err = f"{view.read_error}. Nothing was planned for the peer ports. Read the array again."
-                data.peer = events.PeerSection(requests=list(peer.ports), error=err)
+            data.peer, sec_pending, sec_summary, sec_done, err = await self._preview_peer(run.run_id, intent, name)
+            if err:
                 failures.append(err)
             else:
-                zones = self._active_zones(run.run_id)
-                plan = peer_ports.plan_peer_ports(peer, view, zones)
-                result = None
-                before = self._before_the_paste(run.run_id, peer)
-                if before is not None and peer_ports.changed_since(before[0], before[1], view):
-                    result = peer_ports.read_back_peer_ports(before[0], before=before[1], after=view)
-                self._peer[run.run_id] = (plan, view, peer)
-                removals = peer_ports.planned_removals(plan)
-                data.peer = events.PeerSection(
-                    requests=list(peer.ports), view=view, plan=plan, result=result, removals=removals,
-                    zones_checked=zones is not None,
-                    commands_text=peer_ports.command_set_text(plan, name),
-                    removals_text=peer_ports.removal_set_text(removals, name),
-                    result_removals_text=peer_ports.removal_set_text(result.removals, name) if result else "",
-                )
-                sets = sum(1 for a in plan.actions if a.state == "create")
-                peers = sum(1 for a in plan.actions if a.state == "exists")
-                conflicts = sum(1 for a in plan.actions if a.state == "conflict")
-                pending = pending or bool(sets or plan.blockers or (result and result.error))
-                summary.append(f"peer ports: {sets} to set, {peers} already peer, {conflicts} conflict(s)"
-                               + (f", {len(result.changed)} set since the plan" if result else ""))
-                done.append(f"all {peers} peer port(s) the sheet asks for are in peer mode")
+                pending = pending or sec_pending
+                summary.append(sec_summary)
+                done.append(sec_done)
 
         if failures:
             coord.set_state(run, RunStatus.RETRYABLE_FAILURE, phase)

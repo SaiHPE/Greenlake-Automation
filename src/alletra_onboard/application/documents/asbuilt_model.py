@@ -107,6 +107,8 @@ class AsBuiltData:
     # plan of this run had to add, so an interface found now is marked "set up by this run".
     iscsi_network_rows: list[dict[str, Any]] = field(default_factory=list)
     iscsi_set_up_in_run: list[tuple[str, int]] = field(default_factory=list)
+    iscsi_apply: dict[str, Any] | None = None          # ADR 0017: latest ports.iscsi.applied / .apply.failed result
+    iscsi_applies: list[dict[str, Any]] = field(default_factory=list)  # ADR 0017: every iSCSI VLAN apply in run order
     # SPEC-025 R9: the Peer ports tab's rows (PeerPortRequest dicts), the run's last plan that set ports
     # (its commands, pasted by a consultant in the first slice) and the last read after the paste.
     peer_ports_rows: list[dict[str, Any]] = field(default_factory=list)

@@ -105,7 +105,7 @@ flowchart LR
 | DSCC console | Playwright CDP (`localhost:9222`) | Fills *Set Up System* forms; operator submits | `adapters/browser/dscc_setup.py` |
 | Primary and peer array WSAPI v1 | HTTPS `/api/v1` (`python-3parclient`) | Read (`WsapiReader`); write (`WsapiWriter`) | `adapters/array/wsapi_client.py`, `adapters/array/wsapi_writer.py` |
 | Array WSAPI v3 (Unified File) | HTTPS `/api/v3` (`httpx`) | Read-only (`GET` + credential login/logout) | `adapters/array/wsapi_v3_client.py` |
-| Primary and peer array SSH | SSH :22 (`paramiko`) | Read allowlist, link diagnostics, RC and snapshot SSH writers | `adapters/array/cli_client.py`, `adapters/array/rc_cli_client.py`, `adapters/array/snap_cli_client.py` |
+| Primary and peer array SSH | SSH :22 (`paramiko`) | Read allowlist, link diagnostics, RC, snapshot and array-port SSH writers | `adapters/array/cli_client.py`, `adapters/array/rc_cli_client.py`, `adapters/array/snap_cli_client.py`, `adapters/array/port_cli_client.py` |
 | VMware vCenter | HTTPS :443 (`pyVmomi`) | Read-only HBA/WWPN/IQN and ESXi LUN paths | `adapters/vcenter/vcenter_client.py` |
 | Brocade FOS switches | SSH :22 (`paramiko`) | Read-only allowlist (`BrocadeClient`); opt-in write-scoped FOS apply (`BrocadeZoneWriter`, ADR 0033) | `adapters/fabric/brocade_client.py`, `adapters/fabric/brocade_writer.py` |
 | Linux and Windows hosts | SSH :22 / WinRM 5985, 5986 | Fixed read-only identity, initiator and multipath/MPIO reads | `adapters/hosts/linux_ssh.py`, `adapters/hosts/windows_winrm.py` |
@@ -118,7 +118,7 @@ flowchart LR
 | Cisco MDS fabrics; unapproved switch writes | Out of scope ([ADR 0004](../adr/0004-auto-remediate-san-zoning.md), [ADR 0033](../adr/0033-opt-in-brocade-zoning-apply.md)); Brocade copy-paste stays default |
 | Two arrays provisioned from one workbook (paired runs) | Deferred ([ADR 0014](../adr/0014-paired-runs-from-one-workbook.md)); peer lives on the Replication tab |
 | Peer Persistence, Active Sync, 3DC, RCIP VLANs; RCFC port setup | Refused at intake or deferred ([ADR 0024](../adr/0024-rcfc-ports-and-targets.md) part B) |
-| Array iSCSI VLAN and migration peer-port writes | Emitted as command sets only; write clients deferred ([ADR 0017](../adr/0017-iscsi-vlan-write-plane.md), [ADR 0018](../adr/0018-peer-ports-over-a-port-scoped-ssh-client.md)) |
+| Migration peer-port writes; iSCSI VLAN gateway writes | Peer ports emitted as command sets only ([ADR 0018](../adr/0018-peer-ports-over-a-port-scoped-ssh-client.md)); iSCSI VLAN gateways stay in a separate change-window set ([ADR 0017](../adr/0017-iscsi-vlan-write-plane.md)) |
 | Migration step execution | Tab and mode exist; step not built ([ADR 0020](../adr/0020-migration-tool-prepares-hpe-imports.md)) |
 | Unified File writes; GreenLake for File (X10000) | Reads built; writes wait on lab probe ([ADR 0021](../adr/0021-unified-file-over-wsapi-v3.md)); GL4F deferred ([ADR 0022](../adr/0022-greenlake-for-file-system-type.md)) |
 | ESXi datastore creation, host rescan, DSCC login/MFA, general SSH shell, day-2 admin | Out of scope ([docs/SCOPE.md](../SCOPE.md)) |
@@ -142,7 +142,7 @@ flowchart LR
 | GreenLake API (`application/onboarding/steps.py`) | Subscription, device registration, application and subscription assignment | Operator starts the step; reads before every write so reruns are safe. No `Approval` token or removal set. |
 | Browser wizards (`adapters/browser/`) | Array network setup via link-local wizard; DSCC form fields only | Cloud Connectivity checks the Review page back before submitting (no `Approval` or removal set). DSCC never submits. |
 | Array WSAPI (`WsapiWriter`) | Hosts, sets, volumes, exports, snapshots, Remote Copy groups and DR actions | Previewed plan with no conflicts, operator tick, single-use `Approval` and durable removal set. Failover is authorised (`authorised: true` + `Approval`), not planned, and records HPE recovery commands instead of a removal set. |
-| Array SSH write-scoped (`ArrayRcCliClient`, `ArraySnapCliClient`) | RCIP addresses/targets/links (ADR 0015); snapshot schedules (ADR 0016) | ADR 0025: exact tested forms, built only inside an approved apply, plan-scoped objects, undo recorded before write, read-back after, no prompts. |
+| Array SSH write-scoped (`ArrayRcCliClient`, `ArraySnapCliClient`, `ArrayPortCliClient`) | RCIP addresses/targets/links (ADR 0015); snapshot schedules (ADR 0016); opt-in iSCSI VLAN addresses (ADR 0017, built pending live run) | ADR 0025: exact tested forms, built only inside an approved apply, plan-scoped objects, undo recorded before write, read-back after, no prompts. |
 
 - **Discovery-driven planning.** The workbook states intent and reach; live environment facts are
   discovered at run time ([ADR 0002](../adr/0002-provisioning-driven-by-discovery.md)).
@@ -487,7 +487,7 @@ change appendix.
 | [0014](../adr/0014-paired-runs-from-one-workbook.md) | Deferred | Paired two-array runs from one workbook deferred; peer lives on the Replication tab. |
 | [0015](../adr/0015-tool-configures-remote-copy-write-scoped-ssh.md) | Accepted | Configure Remote Copy: groups/DR over WSAPI, RCIP ports/targets over `ArrayRcCliClient`. |
 | [0016](../adr/0016-snapshot-schedules-write-scoped-ssh.md) | Accepted | Snapshots via WSAPI; snapshot schedules via `ArraySnapCliClient` (one `createsched -f` form). |
-| [0017](../adr/0017-iscsi-vlan-write-plane.md) | Accepted (write deferred) | iSCSI VLANs planned and emitted as command sets; never offline a port; write client deferred. |
+| [0017](../adr/0017-iscsi-vlan-write-plane.md) | Accepted (apply built, pending live run) | iSCSI VLANs planned as copy-paste default + opt-in `ArrayPortCliClient` apply (`addr ... -vlan -f` only); gateways stay in change-window set. |
 | [0018](../adr/0018-peer-ports-over-a-port-scoped-ssh-client.md) | Accepted (write deferred) | Migration peer ports planned and emitted as command sets; port-mode write client deferred. |
 | [0019](../adr/0019-handover-report-from-the-array.md) | Accepted | Handover status read from the array (`showalert` + capacity); DSCC telemetry deferred. |
 | [0020](../adr/0020-migration-tool-prepares-hpe-imports.md) | Accepted (step not built) | Tool prepares and verifies migration prerequisites; HPE Peer Motion imports data. |

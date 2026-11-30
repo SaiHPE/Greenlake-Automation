@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException
 
 from alletra_onboard.api.routes.common import get_run_or_404, start_step
-from alletra_onboard.api.schemas import ArrayPortsResponse, RunResponse
+from alletra_onboard.api.schemas import ArrayPortsResponse, IscsiApplyRequest, RunResponse
 from alletra_onboard.application.service import OnboardingService, RunNotFoundError
 
 
@@ -29,5 +29,11 @@ def build_discovery_router(service: OnboardingService) -> APIRouter:
         # SPEC-024 R2/R3, read-only: the array's ports, iSCSI addresses and VLANs, and the plan for the
         # sheet's iSCSI network tab. Its CLI lines are printed for the engineer; nothing is sent.
         return start_step(service, run_id, lambda: service.start_ports_preview(run_id))
+
+    @router.post("/runs/{run_id}/ports/iscsi/apply", response_model=RunResponse)
+    async def run_iscsi_apply(run_id: str, request: IscsiApplyRequest | None = None) -> RunResponse:
+        # ADR 0017 amended 2026-11-17: opt-in iSCSI VLAN apply; requires the held plan_id the operator ticked.
+        req = request or IscsiApplyRequest()
+        return start_step(service, run_id, lambda: service.start_iscsi_apply(run_id, approved_plan=req.approved_plan))
 
     return router

@@ -39,8 +39,7 @@ STEP_REGISTRY: tuple[StepDef, ...] = (
     StepDef("discover", "Discovery", WorkflowPhase.STORAGE_DISCOVER, "provision", "ui_live_lab.py"),
     # SPEC-024 R8: before zoning, because the zoning check is what sees an iSCSI host's login on the
     # address this step sets up. One step for every array-port feature, a section each (SPEC-025).
-    StepDef("ports", "Array ports", WorkflowPhase.STORAGE_PORTS, "provision", None,
-            "ui_live_lab.py opens its plan; no lab script applies one"),
+    StepDef("ports", "Array ports", WorkflowPhase.STORAGE_PORTS, "provision", "iscsi_vlan_apply_lab.py"),
     StepDef("zoning", "SAN Zoning", WorkflowPhase.STORAGE_ZONING, "provision", "ui_live_lab.py"),
     StepDef("migrate", "Migration", WorkflowPhase.STORAGE_MIGRATE, "migrate", None, "the step is not built yet"),
     StepDef("provision", "Provision storage", WorkflowPhase.STORAGE_PROVISION, "provision", "ui_provision_lab.py"),

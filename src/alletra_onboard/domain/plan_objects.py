@@ -7,6 +7,7 @@ name the exact object-scope value without application code importing the writer 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Literal
 
 
 @dataclass(frozen=True)
@@ -34,3 +35,28 @@ class ZoningPlanObjects:
     active_cfg: str
     aliases: tuple[tuple[str, str], ...] = ()          # (alias_name, normalized_wwpn) pairs to alicreate
     zones: tuple[tuple[str, str, str], ...] = ()       # (zone_name, member1, member2) triples to zonecreate
+
+
+PortWriteFamily = Literal["iscsi_vlan"]
+
+
+@dataclass(frozen=True)
+class IscsiVlanTarget:
+    """One approved VLAN-tagged iSCSI address row (ADR 0017 amended 2026-11-17, ADR 0025 condition 3)."""
+
+    nsp: str
+    vlan_id: int
+    ip: str
+    netmask: str
+
+
+@dataclass(frozen=True)
+class PortPlanObjects:
+    """What an approved array-port plan authorises on one array (ADR 0025 condition 7, ADR 0017).
+
+    Scoped by both form family (`families`) and exact planned targets so an iSCSI VLAN apply can
+    never send a port-offline or role-change command, even on the same port.
+    """
+
+    families: frozenset[PortWriteFamily] = frozenset()
+    iscsi_vlans: tuple[IscsiVlanTarget, ...] = ()

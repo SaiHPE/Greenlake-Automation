@@ -226,6 +226,9 @@ class OnboardingService:
     def start_ports_preview(self, run_id: str) -> RunRecord:
         return self.ports.start_ports_preview(run_id)
 
+    def start_iscsi_apply(self, run_id: str, *, approved_plan: str | None) -> RunRecord:
+        return self.ports.start_iscsi_apply(run_id, approved_plan=approved_plan)
+
     def get_ports(self, run_id: str) -> dict:
         """The Array ports step's sheet rows, and whether each plan last shown is still held (LESSONS 6)."""
         return {"iscsi_network": self.ports.iscsi_rows(run_id),

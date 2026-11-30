@@ -40,6 +40,7 @@ ApplyResult = ProvisioningResult | ReplicationResult | SnapshotResult
 
 # Maps each failure event recorded in-flight to (phase, success_event, payload_key).
 APPLY_RECORDS: dict[str, tuple[WorkflowPhase, str, str]] = {
+    "ports.iscsi.apply.failed": (WorkflowPhase.STORAGE_PORTS, "ports.iscsi.applied", "result"),
     "zoning.apply.failed": (WorkflowPhase.STORAGE_ZONING, "zoning.applied", "result"),
     "storage.apply.failed": (WorkflowPhase.STORAGE_PROVISION, "storage.applied", "result"),
     "replication.apply.failed": (WorkflowPhase.STORAGE_REPLICATE, "replication.applied", "result"),
@@ -47,6 +48,7 @@ APPLY_RECORDS: dict[str, tuple[WorkflowPhase, str, str]] = {
     "failover.failed": (WorkflowPhase.STORAGE_FAILOVER_TEST, "failover.completed", "record"),
 }
 PURPOSE_EVENT: dict[Purpose, str] = {
+    "iscsi_vlans": "ports.iscsi.apply.failed",
     "zoning": "zoning.apply.failed",
     "storage": "storage.apply.failed",
     "rc_groups": "replication.apply.failed",

@@ -50,8 +50,8 @@ const SIGNALS: Record<string, Signals> = {
   cloudinit: { complete: ['step.completed'], gate: ['operator.review_ready'] },
   dscc: { complete: [], gate: ['operator.credentials_ready'] },
   discover: { complete: ['discover.completed'], gate: [] },
-  // SPEC-024 R8: complete when the sheet asks for nothing, or everything it asks for is on the array.
-  ports: { complete: ['ports.completed'], gate: ['ports.previewed'] },
+  // SPEC-024 R8: complete when the sheet asks for nothing, everything is on the array, or opt-in iSCSI apply succeeded.
+  ports: { complete: ['ports.completed', 'ports.iscsi.applied'], gate: ['ports.previewed'] },
   // The plan and the rendered command set are artifacts of a step whose outcome the check decided;
   // Z-6 (2026-09-16): after "Generate command set" the header read Running because the newest event
   // matched nothing and the run was mid-phase.
@@ -133,6 +133,17 @@ export function deriveStepState(step: ServedStep, run: RunRecord | null, events:
     if (signals.complete.includes(type)) {
       // SPEC-021: setting up the partnership is half the step; the groups are planned after it.
       if (event.event_type === 'replication.applied' && isPartnershipResult(event.data?.result)) return 'action_required';
+      // SPEC-024 + SPEC-025: if peer ports were also planned and still pending, keep the step action_required.
+      if (event.event_type === 'ports.iscsi.applied') {
+        const preview = [...mine.slice(0, i)].reverse().find((e) => e.event_type === 'ports.previewed');
+        const peer = preview?.event_type === 'ports.previewed' ? preview.data?.peer : null;
+        const peerPending = Boolean(
+          peer?.plan?.actions.some((a) => a.state === 'create' || a.state === 'conflict')
+          || (peer?.plan?.blockers.length ?? 0) > 0
+          || peer?.result?.error,
+        );
+        if (peerPending) return 'action_required';
+      }
       // A GreenLake dry run reports step.completed too, but nothing was written, so the step is not
       // done. The live run emits from GL_VERIFY_DEVICE; the dry run stays on PREFLIGHT.
       if (step.key === 'greenlake' && event.phase === 'PREFLIGHT') return 'not_started';
@@ -212,6 +223,12 @@ export function deriveStepHint(step: ServedStep, run: RunRecord | null, events: 
     }
     case 'ports.preview.failed':
       return 'array could not be read';
+    case 'ports.iscsi.applied': {
+      const created = (deciding.data?.result?.outcomes ?? []).filter((o) => o.status === 'created').length;
+      return created ? `${created} iSCSI VLAN${created === 1 ? '' : 's'} applied` : 'iSCSI VLANs applied';
+    }
+    case 'ports.iscsi.apply.failed':
+      return 'stopped during iSCSI VLAN apply';
     case 'zoning.proper':
       return 'verified on both fabrics';
     case 'zoning.applied':

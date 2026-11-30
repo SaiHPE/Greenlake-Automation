@@ -252,8 +252,11 @@ export type PeerPortActionState = PeerPortAction['state'];
  *  its removal set, and the judgement of a read after the paste. */
 export type PeerSection = Wire<S['PeerSection']>;
 export type ArrayPorts = Wire<S['ArrayPortsResponse']>;
+export type IscsiVlanApplyResult = Wire<S['IscsiVlanApplyResult']>;
 export const getArrayPorts = (runId: string) => request<ArrayPorts>('GET', `/runs/${runId}/ports`);
 export const portsPreview = (runId: string) => request<{ run: RunRecord }>('POST', `/runs/${runId}/ports/preview`);
+export const applyIscsiVlans = (runId: string, approvedPlan: string | null) =>
+  request<{ run: RunRecord }>('POST', `/runs/${runId}/ports/iscsi/apply`, { approved_plan: approvedPlan });
 
 // SPEC-016: replication to a peer array. Release (a) is read-only: both arrays read, the
 // partnership found by link address, the findings, and the exists/create/conflict plan.

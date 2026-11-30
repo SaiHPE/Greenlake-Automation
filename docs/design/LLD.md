@@ -186,15 +186,20 @@ assignment, region code mapping, 202 polling). Code-level mechanics:
 ### 7.2 Write-scoped SSH clients (ADR 0025)
 
 `ArrayRcCliClient` (`adapters/array/rc_cli_client.py`, `RC_WRITE_FORMS`, `RcPlanObjects`,
-[ADR 0015](../adr/0015-tool-configures-remote-copy-write-scoped-ssh.md)) and `ArraySnapCliClient`
+[ADR 0015](../adr/0015-tool-configures-remote-copy-write-scoped-ssh.md)), `ArraySnapCliClient`
 (`adapters/array/snap_cli_client.py`, `SNAP_WRITE_FORMS`, `SnapPlanObjects`,
-[ADR 0016](../adr/0016-snapshot-schedules-write-scoped-ssh.md)) both subclass `ArrayCliClient`:
+[ADR 0016](../adr/0016-snapshot-schedules-write-scoped-ssh.md)) and `ArrayPortCliClient`
+(`adapters/array/port_cli_client.py`, `PORT_WRITE_FORMS`, `PortPlanObjects`,
+[ADR 0017](../adr/0017-iscsi-vlan-write-plane.md), built pending live run via
+`lab/iscsi_vlan_apply_lab.py`) all subclass `ArrayCliClient`:
 
 - `run()` keeps the read allowlist so each apply reads back through the same session.
 - `write()` requires a live `Approval` and plan-bound objects; an unbound client refuses every write.
-- Commands match whole-line regexes (including IPv4/mask validation for RC, and inner `createsv`,
-  cron, reserved-name and no-lock validation for snapshots), log with `write=True` and treat lines
-  starting with `Error` (`domain/array_parse.answered_error`) as failures.
+- Commands match whole-line regexes (including IPv4/mask validation for RC, inner `createsv`,
+  cron, reserved-name and no-lock validation for snapshots, and the single
+  `controliscsiport addr <ipv4> <netmask> -vlan <1..4094> -f <n:s:p>` form for iSCSI VLANs),
+  log with `write=True` and treat lines starting with `Error`
+  (`domain/array_parse.answered_error`) as failures.
 
 ### 7.3 WSAPI v1, WSAPI v3 and Brocade switches
 
