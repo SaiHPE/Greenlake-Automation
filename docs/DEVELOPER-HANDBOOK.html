@@ -1,0 +1,1153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alletra onboarding tool: the developer handbook</title>
+<style>
+  /* Colours and type are HPE Design System tokens (light mode) from the hpe-design-tokens package the
+     app's own UI uses. The token name is next to each value. */
+  @font-face { font-family: "Metric"; font-weight: 400; font-display: swap; src: url("https://www.hpe.com/content/dam/hpe/fonts/metric-hpe-web/MetricHPE-Web-Regular.woff2") format("woff2"); }
+  @font-face { font-family: "Metric"; font-weight: 500; font-display: swap; src: url("https://www.hpe.com/content/dam/hpe/fonts/metric-hpe-web/MetricHPE-Web-Medium.woff2") format("woff2"); }
+  @font-face { font-family: "Metric"; font-weight: 600; font-display: swap; src: url("https://www.hpe.com/content/dam/hpe/fonts/metric-hpe-web/MetricHPE-Web-Semibold.woff2") format("woff2"); }
+  :root {
+    --bg-back: #f7f7f7;                 /* background.back */
+    --bg-front: #ffffff;                /* background.front */
+    --bg-contrast: rgba(0,0,0,0.04);    /* background.contrast */
+    --bg-xstrong: #2e2e2e;              /* background.neutral.xstrong */
+    --primary: #008567;                 /* background.primary.strong */
+    --bg-ok: #e3fdf4;  --bg-warning: #fff3dd;  --bg-critical: #ffecec;  --bg-info: #e0f8ff;
+    --text: #555555;                    /* text.default */
+    --text-strong: #2e2e2e;             /* text.strong */
+    --text-weak: #676767;               /* text.weak */
+    --on-strong: #ffffff;               /* text.onStrong */
+    --border: rgba(0,0,0,0.36);         /* border.default */
+    --border-weak: rgba(0,0,0,0.12);    /* border.weak */
+    --brand: #01a982;                   /* decorative.brand */
+    --ok: #009a71; --warning: #d36d00; --critical: #ec3331; --info: #00567a;  /* icon.ok / warning / critical / info */
+    --mono: ui-monospace, "SF Mono", Consolas, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; font-family: "Metric", "Segoe UI", -apple-system, Helvetica, Arial, sans-serif; font-size: 1.125rem; line-height: 1.5; color: var(--text); background: var(--bg-back); }
+  header.top { background: var(--bg-xstrong); color: var(--on-strong); padding: 36px 48px 40px; }
+  header.top .brand { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; font-size: 0.875rem; color: rgba(255,255,255,0.72); }
+  header.top .brand .mark { width: 34px; height: 15px; border: 3px solid var(--brand); display: inline-block; }
+  header.top h1 { margin: 0 0 10px; font-size: 2.5rem; line-height: 1.1; font-weight: 500; color: var(--on-strong); }
+  header.top p { margin: 0; color: rgba(255,255,255,0.78); max-width: 72ch; }
+  .wrap { display: grid; grid-template-columns: 280px minmax(0, 1fr); }
+  nav.toc { position: sticky; top: 0; align-self: start; height: 100vh; overflow: auto; padding: 24px 16px 40px 24px; background: var(--bg-back); border-right: 1px solid var(--border-weak); font-size: 0.9375rem; }
+  nav.toc h2 { font-size: 0.75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--text-weak); margin: 18px 0 6px; border: 0; padding: 0 8px; }
+  nav.toc h2:first-child { margin-top: 0; }
+  nav.toc a { display: block; color: var(--text-strong); text-decoration: none; padding: 4px 8px; border-radius: 4px; }
+  nav.toc a:hover { background: var(--bg-contrast); }
+  main { padding: 32px 56px 120px; max-width: 1080px; background: var(--bg-front); }
+  .part { margin-top: 72px; padding-top: 28px; border-top: 2px solid var(--brand); }
+  .part:first-of-type { margin-top: 0; padding-top: 0; border-top: 0; }
+  .part > .label { font-size: 0.8125rem; text-transform: uppercase; letter-spacing: .08em; color: var(--primary); font-weight: 600; margin-bottom: 4px; }
+  h2 { font-size: 1.875rem; line-height: 1.2; margin: 40px 0 12px; font-weight: 500; color: var(--text-strong); }
+  .part > .label + h2 { margin-top: 0; }
+  h3 { font-size: 1.25rem; margin: 32px 0 8px; font-weight: 500; color: var(--text-strong); }
+  p, li { max-width: 76ch; }
+  li { margin: 4px 0; }
+  strong { color: var(--text-strong); font-weight: 600; }
+  a { color: var(--primary); }
+  code { font-family: var(--mono); font-size: .875em; background: var(--bg-contrast); color: var(--text-strong); padding: 1px 5px; border-radius: 4px; }
+  pre { font-family: var(--mono); font-size: 0.8125rem; line-height: 1.55; background: var(--bg-xstrong); color: var(--on-strong); padding: 16px 18px; border-radius: 6px; overflow: auto; max-width: 100%; }
+  pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
+  table { border-collapse: collapse; width: 100%; margin: 12px 0 24px; font-size: 0.9375rem; }
+  th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--border-weak); }
+  th { background: var(--bg-contrast); font-weight: 600; color: var(--text-strong); }
+  td code { white-space: nowrap; }
+  .box { border-left: 4px solid var(--brand); background: var(--bg-ok); padding: 14px 18px; margin: 20px 0; max-width: 80ch; border-radius: 0 6px 6px 0; }
+  .box.warn { border-color: var(--warning); background: var(--bg-warning); }
+  .box.stop { border-color: var(--critical); background: var(--bg-critical); }
+  .box.note { border-color: var(--info); background: var(--bg-info); }
+  .box > strong:first-child { display: block; margin-bottom: 4px; }
+  .where { font-size: 0.9375rem; color: var(--text-weak); margin: -4px 0 16px; }
+  .stamp { font-size: 0.875rem; color: var(--text-weak); margin-top: 10px; }
+  code a, a code { color: inherit; text-decoration: none; border-bottom: 1px dotted var(--border); }
+  code a:hover { border-bottom-color: var(--brand); color: var(--brand); }
+  .kv { display: grid; grid-template-columns: 220px 1fr; gap: 6px 16px; margin: 12px 0; max-width: 82ch; }
+  .kv dt { font-weight: 500; color: var(--text-strong); } .kv dd { margin: 0; }
+  figure { margin: 24px 0 32px; }
+  figure svg { max-width: 100%; height: auto; display: block; }
+  figcaption { font-size: 0.9375rem; color: var(--text-weak); margin-top: 10px; max-width: 80ch; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .grid2 > div { min-width: 0; }
+  .grid2 td code { white-space: normal; overflow-wrap: anywhere; }
+  .steps { counter-reset: s; list-style: none; padding: 0; margin: 16px 0; max-width: 80ch; }
+  .steps li { counter-increment: s; position: relative; padding: 0 0 14px 44px; margin: 0; }
+  .steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 30px; height: 30px; border-radius: 50%; background: var(--primary); color: var(--on-strong); font-weight: 600; font-size: 0.9375rem; display: flex; align-items: center; justify-content: center; }
+  /* SVG classes: the same tokens */
+  svg text { font-family: "Metric", "Segoe UI", Helvetica, Arial, sans-serif; fill: #2e2e2e; font-size: 14px; }
+  svg .t-weak { fill: #676767; } svg .t-on { fill: #ffffff; } svg .t-strong { font-weight: 600; } svg .t-small, svg g.t-small text { font-size: 12.5px; }
+  svg .b { fill: #ffffff; stroke: #2e2e2e; stroke-width: 1.5; } svg .b-soft { fill: #f7f7f7; stroke: rgba(0,0,0,0.36); stroke-width: 1.2; }
+  svg .b-brand { fill: #e3fdf4; stroke: #01a982; stroke-width: 2; } svg .b-dark { fill: #2e2e2e; stroke: #2e2e2e; }
+  svg .b-warn { fill: #fff3dd; stroke: #d36d00; stroke-width: 2; } svg .b-info { fill: #e0f8ff; stroke: #00567a; stroke-width: 1.5; }
+  svg .ln { stroke: #676767; stroke-width: 1.6; fill: none; } svg .ln-dark { stroke: #2e2e2e; stroke-width: 1.6; fill: none; }
+  svg .ln-dash { stroke-dasharray: 5 4; } svg .ln-faint { stroke: rgba(0,0,0,0.2); stroke-width: 1; fill: none; }
+  svg .lane { fill: rgba(0,0,0,0.025); stroke: none; }
+  @media (max-width: 900px) { .wrap { grid-template-columns: 1fr; } nav.toc { position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--border-weak); } .grid2 { grid-template-columns: 1fr; } main { padding: 20px; } header.top { padding: 24px 20px; } .kv { grid-template-columns: 1fr; } }
+  @media print { nav.toc { display: none; } .wrap { grid-template-columns: 1fr; } .part { page-break-before: always; } header.top, .box, pre, th, svg { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand"><span class="mark" aria-hidden="true"></span><span>Hewlett Packard Enterprise &middot; Alletra Storage MP onboarding</span></div>
+  <h1>The developer handbook</h1>
+  <p>Everything you need to work on this project, in one page: what the tool is for, how to set up, how a change gets from an idea to the array, how the code is built, and what to do when something does not work. Read the first part today. Come back to the rest when you need it.</p>
+  <p class="stamp">Last checked against <code>main</code> on 21 November 2026. File paths on this page are links to the code on github.hpe.com.</p>
+</header>
+
+<div class="wrap">
+<nav class="toc">
+  <h2>Start here</h2>
+  <a href="#story">1. The problem we solve</a>
+  <a href="#picture">2. The tool in one picture</a>
+  <a href="#never">3. What the tool never does</a>
+  <h2>Your first week</h2>
+  <a href="#access">4. Getting access</a>
+  <a href="#setup">5. Setting up your laptop</a>
+  <a href="#repo">6. The repository, folder by folder</a>
+  <a href="#reading">7. Where to read what</a>
+  <h2>How we work</h2>
+  <a href="#flow">8. From an issue to a merged change</a>
+  <a href="#check">9. The check command</a>
+  <a href="#pr">10. The pull request</a>
+  <a href="#branches">11. Branches, machines and the lab</a>
+  <a href="#lab">12. Running on the lab</a>
+  <a href="#owner">13. After a merge, and releases</a>
+  <h2>How the code works</h2>
+  <a href="#layers">14. The four layers</a>
+  <a href="#run">15. A run</a>
+  <a href="#button">16. What happens when you press a button</a>
+  <a href="#events">17. How the screen knows what happened</a>
+  <a href="#writes">18. Changing an array: plan, approve, apply</a>
+  <a href="#guards">19. Reading without changing</a>
+  <a href="#parts">20. The parts of the backend</a>
+  <a href="#frontend">21. The frontend, in brief</a>
+  <a href="#data">22. Where data lives</a>
+  <a href="#api">23. The API</a>
+  <a href="#tests">24. Tests</a>
+  <a href="#howto">25. How to make common changes</a>
+  <h2>When you are stuck</h2>
+  <a href="#stuck">26. Problems and fixes</a>
+  <a href="#traps">27. Facts that are easy to get wrong</a>
+  <a href="#glossary">28. Glossary</a>
+</nav>
+
+<main>
+
+<!-- ============================================================ START HERE -->
+<section class="part">
+<div class="label">Start here</div>
+<h2 id="story">1. The problem we solve</h2>
+
+<p>When a customer buys an HPE Alletra Storage MP B10000 array, an HPE field engineer goes to the customer's data centre to make it work. That takes a day or two and has many small steps, each on a different system: register the array in HPE GreenLake, connect it to the cloud through a setup page on the array itself, finish the setup in the Data Services Cloud Console (DSCC), find out which servers are cabled to which switch, plan array ports and SAN zoning for the SAN team, create the volumes and present them to the servers, set up snapshots or replication to a second array if the customer bought them, check that everything matches what was ordered, and write the hand-over document.</p>
+
+<p>Each of those steps is well understood, and each is easy to get slightly wrong by hand. A typo in a port address, a volume exported to the wrong host, a zoning command pasted into the wrong fabric. The engineer also has to write the as-built document afterwards, by hand, from memory and screenshots.</p>
+
+<p>This tool does that day for the engineer. It is a small web application that runs on the Windows "jump box", the laptop or server that sits next to the array in the customer's network. The engineer fills in one spreadsheet, uploads it, chooses what they want to do, and walks through the steps one at a time. The tool reads the real environment, shows the engineer exactly what it is about to change, waits for a yes, does it, checks the result, and writes the document.</p>
+
+<figure>
+<svg viewBox="0 0 1000 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="The engineer's day with the tool, left to right">
+  <defs><marker id="ar" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#676767"/></marker></defs>
+  <rect class="b-soft" x="20" y="60" width="160" height="120" rx="8"/>
+  <text x="100" y="92" text-anchor="middle" class="t-strong">One spreadsheet</text>
+  <text x="100" y="114" text-anchor="middle" class="t-weak t-small">serial, network, GreenLake,</text>
+  <text x="100" y="131" text-anchor="middle" class="t-weak t-small">hosts, volumes, replication</text>
+  <text x="100" y="160" text-anchor="middle" class="t-weak t-small">filled in by the engineer</text>
+  <line class="ln" x1="180" y1="120" x2="208" y2="120" marker-end="url(#ar)"/>
+  <rect class="b-brand" x="210" y="30" width="580" height="180" rx="10"/>
+  <text x="500" y="58" text-anchor="middle" class="t-strong">The tool, on the jump box</text>
+  <g class="t-small">
+    <rect class="b" x="228" y="78" width="130" height="54" rx="6"/><text x="293" y="100" text-anchor="middle" class="t-strong">Onboard</text><text x="293" y="118" text-anchor="middle" class="t-weak">GreenLake, DSCC</text>
+    <rect class="b" x="368" y="78" width="130" height="54" rx="6"/><text x="433" y="100" text-anchor="middle" class="t-strong">Discover</text><text x="433" y="118" text-anchor="middle" class="t-weak">hosts, fabrics</text>
+    <rect class="b" x="508" y="78" width="130" height="54" rx="6"/><text x="573" y="100" text-anchor="middle" class="t-strong">Zone</text><text x="573" y="118" text-anchor="middle" class="t-weak">zoning commands</text>
+    <rect class="b" x="648" y="78" width="124" height="54" rx="6"/><text x="710" y="100" text-anchor="middle" class="t-strong">Provision</text><text x="710" y="118" text-anchor="middle" class="t-weak">volumes, exports</text>
+    <rect class="b" x="228" y="142" width="176" height="54" rx="6"/><text x="316" y="164" text-anchor="middle" class="t-strong">Protect</text><text x="316" y="182" text-anchor="middle" class="t-weak">snapshots, Remote Copy</text>
+    <rect class="b" x="414" y="142" width="176" height="54" rx="6"/><text x="502" y="164" text-anchor="middle" class="t-strong">Verify</text><text x="502" y="182" text-anchor="middle" class="t-weak">array vs. the sheet</text>
+    <rect class="b" x="600" y="142" width="172" height="54" rx="6"/><text x="686" y="164" text-anchor="middle" class="t-strong">Document</text><text x="686" y="182" text-anchor="middle" class="t-weak">the as-built Word file</text>
+  </g>
+  <line class="ln" x1="790" y1="120" x2="818" y2="120" marker-end="url(#ar)"/>
+  <rect class="b-soft" x="820" y="60" width="160" height="120" rx="8"/>
+  <text x="900" y="92" text-anchor="middle" class="t-strong">A working array</text>
+  <text x="900" y="114" text-anchor="middle" class="t-weak t-small">registered, zoned,</text>
+  <text x="900" y="131" text-anchor="middle" class="t-weak t-small">provisioned, replicating,</text>
+  <text x="900" y="148" text-anchor="middle" class="t-weak t-small">verified, and its</text>
+  <text x="900" y="165" text-anchor="middle" class="t-weak t-small">hand-over document</text>
+  <text x="500" y="250" text-anchor="middle" class="t-weak">Every step shows what it found or what it will do. Anything that changes the array waits for the engineer to say yes.</text>
+  <text x="500" y="272" text-anchor="middle" class="t-weak">The engineer picks which steps a run has: all of them, only the storage steps, only the checks, or a custom set.</text>
+</svg>
+<figcaption>The whole product on one line. Every part of the code belongs to one of these boxes.</figcaption>
+</figure>
+
+<p>Who uses it: HPE deployment engineers, on site, one array at a time. They are storage experts, not developers. The screens talk to them in plain words, and every screen says what the tool found, what it means, and what to do next.</p>
+
+<h2 id="picture">2. The tool in one picture</h2>
+
+<p>Technically the tool is one Python program (built with FastAPI) listening on <code>127.0.0.1:8765</code>. It serves a web page, built with React and HPE's design system, and an API that the page calls. The same program talks to the outside world on the engineer's behalf. Nothing else is involved: no server in the cloud, no database service, no login. The engineer is the only user, and the program runs only on their machine.</p>
+
+<figure>
+<svg viewBox="0 0 1000 360" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="One process in the middle, the browser on the left, six outside systems on the right">
+  <defs><marker id="ar2" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#676767"/></marker></defs>
+  <rect class="b-soft" x="20" y="130" width="170" height="100" rx="8"/>
+  <text x="105" y="165" text-anchor="middle" class="t-strong">The engineer's browser</text>
+  <text x="105" y="186" text-anchor="middle" class="t-weak t-small">the React screens</text>
+  <text x="105" y="204" text-anchor="middle" class="t-weak t-small">frontend/</text>
+  <line class="ln" x1="190" y1="165" x2="268" y2="165" marker-end="url(#ar2)"/><text x="229" y="158" text-anchor="middle" class="t-weak t-small">requests</text>
+  <line class="ln" x1="268" y1="195" x2="192" y2="195" marker-end="url(#ar2)"/><text x="229" y="214" text-anchor="middle" class="t-weak t-small">live events</text>
+  <rect class="b-brand" x="270" y="100" width="260" height="160" rx="10"/>
+  <text x="400" y="135" text-anchor="middle" class="t-strong">The backend</text>
+  <text x="400" y="157" text-anchor="middle" class="t-weak t-small">one Python process, FastAPI</text>
+  <text x="400" y="175" text-anchor="middle" class="t-weak t-small">127.0.0.1:8765</text>
+  <text x="400" y="205" text-anchor="middle" class="t-weak t-small">serves the screens, runs the steps,</text>
+  <text x="400" y="223" text-anchor="middle" class="t-weak t-small">remembers every run in a local database</text>
+  <g class="t-small">
+    <rect class="b" x="640" y="20" width="340" height="44" rx="6"/><text x="656" y="39" class="t-strong">HPE GreenLake</text><text x="656" y="55" class="t-weak">the cloud; REST calls over HTTPS</text>
+    <rect class="b" x="640" y="74" width="340" height="44" rx="6"/><text x="656" y="93" class="t-strong">The array (and peer)</text><text x="656" y="109" class="t-weak">SSH/WSAPI reads; gated WSAPI &amp; scoped SSH writes</text>
+    <rect class="b" x="640" y="128" width="340" height="44" rx="6"/><text x="656" y="147" class="t-strong">vCenter</text><text x="656" y="163" class="t-weak">which ESXi hosts have which adapters; read only</text>
+    <rect class="b" x="640" y="182" width="340" height="44" rx="6"/><text x="656" y="201" class="t-strong">The two Brocade SAN switches</text><text x="656" y="217" class="t-weak">SSH read-only; opt-in gated FOS apply (ADR 0033)</text>
+    <rect class="b" x="640" y="236" width="340" height="44" rx="6"/><text x="656" y="255" class="t-strong">Servers not in vCenter</text><text x="656" y="271" class="t-weak">Linux over SSH, Windows over WinRM; read only</text>
+    <rect class="b" x="640" y="290" width="340" height="44" rx="6"/><text x="656" y="309" class="t-strong">Two web wizards</text><text x="656" y="325" class="t-weak">the array's setup page and DSCC, via a browser</text>
+  </g>
+  <g class="ln" marker-end="url(#ar2)">
+    <path d="M530,140 C585,140 585,42 638,42"/><path d="M530,152 C585,152 585,96 638,96"/><path d="M530,164 C585,164 585,150 638,150"/>
+    <path d="M530,190 C585,190 585,204 638,204"/><path d="M530,202 C585,202 585,258 638,258"/><path d="M530,214 C585,214 585,312 638,312"/>
+  </g>
+</svg>
+<figcaption>The browser only ever talks to the backend. The backend talks to everything else through five gated write paths (including opt-in Brocade zoning apply, ADR 0033) and strictly read-only clients for discovery, switch reads, vCenter, hosts, verify and the as-built.</figcaption>
+</figure>
+
+<p>Three words you will meet in every file:</p>
+<dl class="kv">
+  <dt>Run</dt><dd>One array, one chosen set of steps, and the full history of what happened. Everything the tool does is inside a run.</dd>
+  <dt>Step</dt><dd>One screen and one job: Discovery, SAN Zoning, Provision storage, and so on. The engineer presses a button; the step does its work and reports back.</dd>
+  <dt>Event</dt><dd>One line in a run's history: "discovery finished, here is the report". The screen is drawn from events, so a refresh or a restart loses nothing.</dd>
+</dl>
+
+<h2 id="never">3. What the tool never does</h2>
+<p>These are not preferences. Each came from a real risk or a real incident, and each is checked in code review. A change that breaks one of them will not be merged.</p>
+<table>
+<tr><th style="width:36%">Rule</th><th>Why</th></tr>
+<tr><td>SAN zoning defaults to a copy-paste Brocade command set for the SAN team; opt-in Brocade FOS apply runs only through a dedicated, approval-gated writer (<code>BrocadeZoneWriter</code>) with pre-flight guards, pre-write undo and post-apply read-back.</td><td>A wrong zone can cut a customer's production servers off from their storage. Copy-paste stays the default; opting in requires explicit operator approval naming the configurations and switches, refuses open transactions or drift, and activates atomically with <code>cfgenable -f</code>. (Decision records ADR 0012, amended by ADR 0033.)</td></tr>
+<tr><td>Array reads use read-only clients with no write methods (<code>ArrayCliClient</code> allowlist, <code>WsapiReader</code>, GET-only <code>WsapiV3Client</code>). Every array write over WSAPI or SSH goes through a dedicated writer (<code>WsapiWriter</code>, or a write-scoped SSH client under ADR 0025: <code>ArrayRcCliClient</code> for Remote Copy ports and targets, <code>ArraySnapCliClient</code> for snapshot schedules, <code>ArrayPortCliClient</code> for opt-in iSCSI VLANs) built only from a single-use <code>Approval</code> issued by the coordinator after the engineer approved the plan. Before each WSAPI write, an inspect-first note and the removals so far are saved to disk (with that write's removal line saved on return); for scoped SSH, each object's removal line is written before the command is sent. (See section 18 for the Cloud Connectivity setup wizard, which configures array network, proxy and time via browser with a Review check instead of an <code>Approval</code> or removal set.)</td><td>Every change to a customer's array must be something the engineer saw and agreed to, scoped to that plan's objects, with undo guidance already on disk if the process crashes mid-apply. Import contracts stop read-only modules from importing a writer at all. (ADR 0001, 0015, 0016, 0025, 0031.)</td></tr>
+<tr><td>Discovery, array-port planning, verification, the path check, handover and the as-built document only read.</td><td>They run against live customer systems to report, so they hold readers only and are safe to run at any time.</td></tr>
+<tr><td>One array per run. A spreadsheet that names two arrays is refused.</td><td>Credentials, plans and documents belong to one array. Mixing two is how the wrong array gets changed.</td></tr>
+<tr><td>No passwords, customer names or customer addresses in the repository, in test data or in screenshots. Lab addresses are fine.</td><td>The repository is shared across the team, and part of it is pushed to a public site for lab runs.</td></tr>
+<tr><td>Nothing is "done" until it has run on real lab hardware.</td><td>Most of our bugs passed every automated test and failed on a real array, because real devices answer differently from their documentation.</td></tr>
+</table>
+</section>
+
+<!-- ============================================================ FIRST WEEK -->
+<section class="part">
+<div class="label">Your first week</div>
+<h2 id="access">4. Getting access</h2>
+<p>Ask the project owner (Sai) for these on your first day. Nothing else on this page works without the first two.</p>
+<table>
+<tr><th style="width:40%">What</th><th>Why you need it</th></tr>
+<tr><td>Collaborator on <a href="https://github.hpe.com/g-sai-roopesh/greenlake-automation">github.hpe.com/g-sai-roopesh/greenlake-automation</a></td><td>This is where the code, the issues, the pull requests and the releases live. It is HPE's internal GitHub.</td></tr>
+<tr><td>The HPE VPN on your laptop</td><td>github.hpe.com is only reachable from inside HPE's network.</td></tr>
+<tr><td>A github.com account, added to <code>SaiHPE/Greenlake-Automation</code></td><td>Only if you will run code on the lab. The lab machines cannot reach github.hpe.com, so lab runs go through a public copy on github.com (section 11 explains why).</td></tr>
+<tr><td>Remote Desktop to the lab jump box, called labrat</td><td>Only for lab runs.</td></tr>
+</table>
+
+<h2 id="setup">5. Setting up your laptop</h2>
+<p>You need git, Python 3.12 or newer, Node 20.19 or newer and GitHub's command line tool <code>gh</code>. On Windows, also Git Bash, which comes with Git for Windows. Then, in a terminal:</p>
+<pre><code>gh auth login --hostname github.hpe.com        # signs you in through the browser
+gh auth setup-git --hostname github.hpe.com    # git uses the same sign-in
+git clone https://github.hpe.com/g-sai-roopesh/greenlake-automation.git
+cd greenlake-automation/Provisioning_Automation/alletra_onboard   # "the app folder"
+python -m venv .venv
+.venv/bin/pip install -e ".[dev]"              # Windows: .venv\Scripts\pip install -e ".[dev]"
+cd frontend && npm ci && cd ..
+scripts/install_hooks.sh                       # turns on pre-commit and pre-push hooks (section 9)
+.venv/bin/python scripts/check.py              # runs the whole gate; it must end with PASS</code></pre>
+<p>On a Windows laptop, replace <code>.venv/bin/python</code> with <code>.venv\Scripts\python</code> everywhere on this page.</p>
+
+<div class="box warn">
+<strong>If pip or npm complain about certificates</strong>
+HPE's network inspects encrypted traffic, which confuses tools that ship their own certificate list. On a Mac, export the trusted certificates once and tell the tools where they are:
+<pre style="margin:10px 0 0"><code>security find-certificate -a -p /Library/Keychains/System.keychain \
+  /System/Library/Keychains/SystemRootCertificates.keychain > ~/hpe-ca.pem
+export PIP_CERT=~/hpe-ca.pem NODE_EXTRA_CA_CERTS=~/hpe-ca.pem</code></pre>
+</div>
+
+<h3>Running the app on your laptop</h3>
+<p><code>.venv/bin/onboard ui</code> starts the backend and opens <a href="http://127.0.0.1:8765">http://127.0.0.1:8765</a>. For work on the screens, leave that running and also start <code>npm run dev</code> in <code>frontend/</code>; that gives you <a href="http://127.0.0.1:5173">http://127.0.0.1:5173</a> with instant reload when you save a file. Design mockups of screens that are not built yet are at <code>npm run mockups</code> (port 5175).</p>
+<p>Without lab access the app runs, but every step that talks to an array, a switch, vCenter or GreenLake will tell you it cannot reach it. That is expected. The test suite is how you exercise that code without a lab (section 24).</p>
+<p>The <code>onboard</code> command has three subcommands, all in <code>src/alletra_onboard/cli/main.py</code>: <code>ui</code> starts the backend and opens the browser; <code>api</code> starts the backend only, which is what you want next to <code>npm run dev</code>; <code>check</code> is a read-only GreenLake sign-in test that engineers run on a jump box to prove the credentials and the network before a run.</p>
+
+<h2 id="repo">6. The repository, folder by folder</h2>
+<p>The repository is called <code>greenlake-automation</code>. The app is in one folder inside it, and almost all of your work happens there.</p>
+
+<figure>
+<svg viewBox="0 0 1000 612" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="The folder tree of the repository">
+  <g class="t-small">
+    <rect class="b-dark" x="20" y="16" width="300" height="34" rx="6"/><text x="36" y="38" class="t-on t-strong">greenlake-automation/</text>
+    <line class="ln-faint" x1="40" y1="50" x2="40" y2="592"/>
+    <line class="ln-faint" x1="40" y1="80" x2="56" y2="80"/><text x="62" y="84" class="t-strong">AGENTS.md</text><text x="330" y="84" class="t-weak">the rules, for people and for coding assistants; read first</text>
+    <line class="ln-faint" x1="40" y1="106" x2="56" y2="106"/><text x="62" y="110" class="t-strong">CONTRIBUTING.md</text><text x="330" y="110" class="t-weak">the step-by-step version of sections 4 to 13 of this page</text>
+    <line class="ln-faint" x1="40" y1="132" x2="56" y2="132"/><text x="62" y="136" class="t-strong">.github/</text><text x="330" y="136" class="t-weak">pull request template, code owners, rules for coding assistants by folder</text>
+    <line class="ln-faint" x1="40" y1="158" x2="56" y2="158"/><text x="62" y="162" class="t-strong">.githooks/</text><text x="330" y="162" class="t-weak">pre-commit safety check and pre-push gate runner</text>
+    <line class="ln-faint" x1="40" y1="184" x2="56" y2="184"/><text x="62" y="188" class="t-strong">reference/greenlake_api_docs/</text><text x="330" y="188" class="t-weak">an offline copy of the GreenLake API documentation</text>
+    <line class="ln-faint" x1="40" y1="210" x2="56" y2="210"/><text x="62" y="214" class="t-strong">archive/</text><text x="330" y="214" class="t-weak">old plans and tools, kept for history; nothing uses them</text>
+    <line class="ln-faint" x1="40" y1="246" x2="56" y2="246"/>
+    <rect class="b-brand" x="60" y="230" width="340" height="32" rx="6"/><text x="74" y="251" class="t-strong">Provisioning_Automation/alletra_onboard/</text><text x="420" y="251" class="t-weak">the app folder</text>
+    <line class="ln-faint" x1="82" y1="262" x2="82" y2="592"/>
+    <line class="ln-faint" x1="82" y1="290" x2="98" y2="290"/><text x="104" y="294" class="t-strong">src/alletra_onboard/</text><text x="330" y="294" class="t-weak">the Python backend (section 14 onwards)</text>
+    <line class="ln-faint" x1="82" y1="316" x2="98" y2="316"/><text x="104" y="320" class="t-strong">frontend/src/</text><text x="330" y="320" class="t-weak">the React screens; steps/ has one file per step, ui/ the shared pieces</text>
+    <line class="ln-faint" x1="82" y1="342" x2="98" y2="342"/><text x="104" y="346" class="t-strong">frontend/generated/</text><text x="330" y="346" class="t-weak">api.ts generated from FastAPI's OpenAPI schema; never edit by hand</text>
+    <line class="ln-faint" x1="82" y1="368" x2="98" y2="368"/><text x="104" y="372" class="t-strong">frontend/dist/</text><text x="330" y="372" class="t-weak">the built screens the backend serves; never edit or commit it yourself</text>
+    <line class="ln-faint" x1="82" y1="394" x2="98" y2="394"/><text x="104" y="398" class="t-strong">tests/</text><text x="330" y="398" class="t-weak">unit and contract tests; fixtures/ holds real device output parsers are pinned to</text>
+    <line class="ln-faint" x1="82" y1="420" x2="98" y2="420"/><text x="104" y="424" class="t-strong">docs/</text><text x="330" y="424" class="t-weak">SCOPE, STANDARD, LESSONS, design/ (HLD, LLD), adr/, specs/, validation/</text>
+    <line class="ln-faint" x1="82" y1="446" x2="98" y2="446"/><text x="104" y="450" class="t-strong">quality/</text><text x="330" y="450" class="t-weak">ceilings.toml and imports-type-only.toml; the gate's lists (only shrink)</text>
+    <line class="ln-faint" x1="82" y1="472" x2="98" y2="472"/><text x="104" y="476" class="t-strong">lab/</text><text x="330" y="476" class="t-weak">scripts that drive the app against the real lab arrays, run from the jump box</text>
+    <line class="ln-faint" x1="82" y1="498" x2="98" y2="498"/><text x="104" y="502" class="t-strong">scripts/</text><text x="330" y="502" class="t-weak">check.py, fitness.py, api_types.py, install_hooks.sh, lab push and release scripts</text>
+    <line class="ln-faint" x1="82" y1="524" x2="98" y2="524"/><text x="104" y="528" class="t-strong">config/, packaging/, tools/</text><text x="330" y="528" class="t-weak">an example sheet, the .exe build recipe, HPE's Discovery Tool</text>
+    <line class="ln-faint" x1="82" y1="550" x2="98" y2="550"/><text x="104" y="554" class="t-strong">README, CONTEXT, pyproject</text><text x="330" y="554" class="t-weak">how to run it, the domain words, dependencies and import-linter contracts</text>
+    <line class="ln-faint" x1="82" y1="576" x2="98" y2="576"/><text x="104" y="580" class="t-strong">.env</text><text x="330" y="580" class="t-weak">your own secrets (GreenLake credentials, lab passwords); never in git</text>
+  </g>
+</svg>
+<figcaption>Two levels: the repository root holds the rules and reference material; the app folder holds everything that runs.</figcaption>
+</figure>
+
+<h2 id="reading">7. Where to read what</h2>
+<table>
+<tr><th style="width:40%">You want to know</th><th>Open</th></tr>
+<tr><td>The rules, the folder layout, the commands</td><td><code>AGENTS.md</code> at the repository root. Short. Coding assistants read it too.</td></tr>
+<tr><td>What is built, what is proven on hardware, what is next</td><td><code>docs/SCOPE.md</code>: the product in nine areas with a status for each.</td></tr>
+<tr><td>What the words mean (array, run, fabric, VV set, export, …)</td><td><code>CONTEXT.md</code> in the app folder, and the glossary at the end of this page.</td></tr>
+<tr><td>How the system is designed and structured</td><td><code>docs/design/HLD.md</code> (arc42 headings and C4 diagrams) and <code>docs/design/LLD.md</code> (state machine, approvals, persistence, error contracts, transport trust — points to constants and import contracts rather than hand-copied tables).</td></tr>
+<tr><td>What good code means here, and which check enforces each rule</td><td><code>docs/STANDARD.md</code>: the engineering standard. <code>scripts/check.py</code> runs its checks against <code>quality/ceilings.toml</code> and <code>pyproject.toml</code>.</td></tr>
+<tr><td>Why a rule exists</td><td><code>docs/LESSONS.md</code>: every incident we had and the rule it left. Read it before touching the wizards, run state or anything large.</td></tr>
+<tr><td>Why a design decision was made</td><td><code>docs/adr/</code>: short decision records (<code>0001</code> onwards). Each gives the situation, the decision and the consequences.</td></tr>
+<tr><td>What a feature must do</td><td><code>docs/specs/</code>: one spec per feature (<code>SPEC-001</code> onwards), with numbered requirements the tests refer to.</td></tr>
+<tr><td>What happened on the lab</td><td><code>docs/validation/</code>: dated records of real runs, with what passed and what failed.</td></tr>
+<tr><td>How the screens must look and read</td><td><code>docs/UX-GUIDELINES.md</code>.</td></tr>
+<tr><td>How to run it as an engineer would</td><td>The app folder's <code>README.md</code>.</td></tr>
+<tr><td>The GreenLake API</td><td><code>reference/greenlake_api_docs/greenlake/</code> at the repository root; start at <code>services.md</code>.</td></tr>
+<tr><td>Open work</td><td>The <a href="https://github.hpe.com/g-sai-roopesh/greenlake-automation/issues">issues on github.hpe.com</a>. Each has an area label and a state label.</td></tr>
+</table>
+
+<h3>Reading the code: your first afternoon</h3>
+<p>Six stops, in this order, about two hours. Paths are under <code>src/alletra_onboard/</code>. Read sections 14 to 18 of this page alongside them.</p>
+<ol class="steps">
+  <li><code>domain/workflow.py</code>. <code>STEP_REGISTRY</code>, <code>_MODE_STEPS</code>, <code>NOT_BUILT_STEPS</code>, and the functions that pick steps for a run. Notice that nothing else in the code lists steps, and each <code>StepDef</code> names its lab script or explains why there is none.</li>
+  <li><code>domain/models.py</code> and <code>domain/events.py</code>. <code>WorkflowPhase</code>, <code>RunMode</code>, <code>RunStatus</code>, <code>ArrayWorkItem</code>, <code>RunEvent</code> and <code>RunRecord</code>, then the typed event registry (<code>EVENT_TYPES</code>, <code>EventType</code>, <code>NoData</code>). Notice that a step has one key but may pass through several phases; GreenLake registration has six.</li>
+  <li><code>application/runs/coordinator.py</code>. Read <code>create_run</code>, then <code>spawn</code>, <code>_guarded</code>, <code>issue_approval</code>, <code>run_approved</code>, <code>set_state</code> and <code>emit</code>. This is the whole run machinery. Notice <code>spawn</code> refuses a second task for the same run, <code>issue_approval</code> mints a single-use write approval, and <code>emit</code> writes to the store before it tells the browser.</li>
+  <li><code>application/provisioning/steps.py</code>. The step services (<code>DiscoveryZoningSteps</code>, <code>ArrayPortsSteps</code>, <code>ProvisioningSteps</code>). Read <code>start_discover</code> and <code>_run_discover</code> first; every other step has that shape. Then <code>start_storage_apply</code>, to see how a plan approval is checked, turned into an <code>Approval</code>, and run via <code>run_approved</code>.</li>
+  <li><code>application/provisioning/storage_provision.py</code> and <code>application/provisioning/apply.py</code>. Skim both. <code>build_plan</code> reads the array through a reader and judges each object; <code>apply_plan</code> receives an <code>Approval</code>, opens a <code>WsapiWriter</code> via <code>application/runs/writer_clients.py</code>, checkpoints undo before each write via <code>recorded_write</code>, and builds the removal set.</li>
+  <li><code>api/app.py</code> and <code>api/routes/</code>. Read <code>create_app</code>, then skim one router such as <code>api/routes/provisioning.py</code>. Notice how thin each route is, and how errors map cleanly to HTTP 404, 409, 410 and 422.</li>
+</ol>
+<p>After that, follow one feature end to end with the frontend open: <code>frontend/src/steps/ProvisionStep.tsx</code> next to <code>ProvisioningSteps</code>, and see how its response and event types come from <code>frontend/generated/api.ts</code> via <code>frontend/src/api.ts</code>. When you can say what each button sends, what typed event comes back and which component reads it, you can work on any step.</p>
+</section>
+
+<!-- ============================================================ HOW WE WORK -->
+<section class="part">
+<div class="label">How we work</div>
+<h2 id="flow">8. From an issue to a merged change</h2>
+<p>Every change follows the same path. Nothing goes straight to <code>main</code>; github.hpe.com refuses it. The path has three lanes: you, GitHub, and the owner.</p>
+
+<figure>
+<svg viewBox="0 0 1000 470" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="The flow from an issue to a merged change, in three lanes">
+  <defs><marker id="ar3" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#676767"/></marker></defs>
+  <rect class="lane" x="130" y="20" width="860" height="150" rx="6"/><text x="20" y="100" class="t-strong">You</text>
+  <rect class="lane" x="130" y="180" width="860" height="100" rx="6"/><text x="20" y="235" class="t-strong">github.hpe.com</text>
+  <rect class="lane" x="130" y="290" width="860" height="160" rx="6"/><text x="20" y="375" class="t-strong">The owner</text>
+  <g class="t-small">
+    <rect class="b" x="150" y="48" width="140" height="92" rx="6"/><text x="220" y="76" text-anchor="middle" class="t-strong">1. Pick an issue</text><text x="220" y="96" text-anchor="middle" class="t-weak">assign yourself,</text><text x="220" y="112" text-anchor="middle" class="t-weak">say what you plan</text><text x="220" y="128" text-anchor="middle" class="t-weak">to do</text>
+    <rect class="b" x="310" y="48" width="140" height="92" rx="6"/><text x="380" y="76" text-anchor="middle" class="t-strong">2. Branch</text><text x="380" y="96" text-anchor="middle" class="t-weak">from a fresh main:</text><text x="380" y="112" text-anchor="middle" class="t-weak">feat/bl-NN-name</text>
+    <rect class="b" x="470" y="48" width="140" height="92" rx="6"/><text x="540" y="76" text-anchor="middle" class="t-strong">3. Change</text><text x="540" y="96" text-anchor="middle" class="t-weak">code and tests,</text><text x="540" y="112" text-anchor="middle" class="t-weak">and the docs the</text><text x="540" y="128" text-anchor="middle" class="t-weak">change touches</text>
+    <rect class="b-brand" x="630" y="48" width="140" height="92" rx="6"/><text x="700" y="76" text-anchor="middle" class="t-strong">4. check.py</text><text x="700" y="96" text-anchor="middle" class="t-weak">until it says PASS</text><text x="700" y="112" text-anchor="middle" class="t-weak">(section 9)</text>
+    <rect class="b" x="790" y="48" width="180" height="92" rx="6"/><text x="880" y="76" text-anchor="middle" class="t-strong">5. Open a pull request</text><text x="880" y="96" text-anchor="middle" class="t-weak">fill the template, paste</text><text x="880" y="112" text-anchor="middle" class="t-weak">the check block, write</text><text x="880" y="128" text-anchor="middle" class="t-weak">"Closes #N"</text>
+    <rect class="b" x="630" y="200" width="340" height="62" rx="6"/><text x="800" y="224" text-anchor="middle" class="t-strong">6. The rules on main check it</text><text x="800" y="244" text-anchor="middle" class="t-weak">pull requests only, the owner's approval, no force push</text>
+    <rect class="b" x="630" y="312" width="150" height="92" rx="6"/><text x="705" y="340" text-anchor="middle" class="t-strong">7. Review</text><text x="705" y="360" text-anchor="middle" class="t-weak">comments; you answer,</text><text x="705" y="376" text-anchor="middle" class="t-weak">push, ask again</text>
+    <rect class="b-brand" x="800" y="312" width="170" height="92" rx="6"/><text x="885" y="340" text-anchor="middle" class="t-strong">8. Squash and merge</text><text x="885" y="360" text-anchor="middle" class="t-weak">one commit on main, named</text><text x="885" y="376" text-anchor="middle" class="t-weak">after the pull request;</text><text x="885" y="392" text-anchor="middle" class="t-weak">the issue closes</text>
+    <rect class="b" x="150" y="312" width="440" height="92" rx="6"/><text x="370" y="340" text-anchor="middle" class="t-strong">9. after_merge.sh</text><text x="370" y="360" text-anchor="middle" class="t-weak">rebuilds the screens, refreshes the branch the jump boxes use</text><text x="370" y="376" text-anchor="middle" class="t-weak">and the download zip, so engineers and lab runs get your change</text>
+  </g>
+  <g class="ln" marker-end="url(#ar3)">
+    <line x1="290" y1="94" x2="308" y2="94"/><line x1="450" y1="94" x2="468" y2="94"/><line x1="610" y1="94" x2="628" y2="94"/><line x1="770" y1="94" x2="788" y2="94"/>
+    <line x1="880" y1="140" x2="880" y2="198"/><line x1="800" y1="262" x2="800" y2="310"/><line x1="780" y1="358" x2="798" y2="358"/>
+    <path d="M885,404 C885,432 370,432 370,406"/>
+  </g>
+  <path class="ln ln-dash" d="M630,358 C600,358 590,330 590,290 C590,250 560,175 540,142" marker-end="url(#ar3)"/>
+  <text x="575" y="250" class="t-weak t-small" text-anchor="end">"please change this":</text>
+  <text x="575" y="265" class="t-weak t-small" text-anchor="end">back to step 3</text>
+</svg>
+<figcaption>You own steps 1 to 5. The owner owns 7 to 9. GitHub enforces 6 and 8.</figcaption>
+</figure>
+
+<ol class="steps">
+  <li><strong>Pick an issue.</strong> Labels show the area (<code>area/replication</code>, <code>area/docs</code>, …) and the state (<code>build</code>, <code>needs live run</code>, <code>blocked</code>, <code>in progress</code>). Assign it to yourself. For anything large, write a few lines in the issue about how you plan to do it before you start, so the owner can steer early. If there is no issue for what you want to do, open one; its title starts with the next free <code>BL-NN</code> number (the list is in <code>docs/TRACKER.md</code>).</li>
+  <li><strong>Branch from an up-to-date <code>main</code>:</strong> <code>git switch main && git pull && git switch -c feat/bl-NN-short-name</code>. One issue per branch.</li>
+  <li><strong>Make the change.</strong> Code and tests together. Update any document that describes the behaviour you changed, including this page: if a section here is now wrong, fix it in the same pull request. Commit as often as you like; the merge squashes it to one commit.</li>
+  <li><strong>Run <code>scripts/check.py</code></strong> until it ends with PASS (section 9).</li>
+  <li><strong>Push and open the pull request</strong> on github.hpe.com (section 10).</li>
+  <li><strong>github.hpe.com checks the rules</strong>: the change must come through a pull request, and the owner must approve it. A push after approval needs approval again.</li>
+  <li><strong>Review.</strong> The owner reads it and comments. Answer each comment, push, and ask for another look.</li>
+  <li><strong>Squash and merge.</strong> The owner merges. Your commits become one commit on <code>main</code> with the pull request's title as its message, your branch is deleted, and <code>Closes #N</code> in the description closes the issue.</li>
+  <li><strong>After the merge</strong> the owner runs one script that rebuilds the screens and refreshes everything downstream (section 13).</li>
+</ol>
+<p>If your change reaches an array, a switch, vCenter or GreenLake, it also needs a run on the lab (section 12). Until then the issue keeps the <code>needs live run</code> label.</p>
+
+<h2 id="check">9. The check command</h2>
+<p>There is no automatic build server for this repository (GitHub Actions is turned off for it, and HPE's policy locks that setting). So one command on your laptop is the gate that enforces <code>docs/STANDARD.md</code>, and the owner trusts its output. From the app folder:</p>
+<pre><code>.venv/bin/python scripts/check.py          # the whole gate
+.venv/bin/python scripts/check.py --quick  # skips pytest, for a fast re-run after a small fix</code></pre>
+<table>
+<tr><th style="width:16%">Line</th><th>What it checks</th><th>If it fails</th></tr>
+<tr><td><code>tests</code></td><td>The whole Python test suite in <code>tests/</code> (with non-loopback network blocked by <code>tests/conftest.py</code>).</td><td>Fix the code. Never loosen a test assertion to make it pass.</td></tr>
+<tr><td><code>deps</code></td><td>Import-linter contracts in <code>pyproject.toml</code> and <code>quality/imports-type-only.toml</code>: layer order, workflow order, no cycles, and least-privilege writer protections.</td><td>Fix the offending import (move shared code down, or use a reader/factory). If it reports an unmatched <code>ignore_imports</code> line, delete that stale line.</td></tr>
+<tr><td><code>lint</code></td><td><code>ruff</code> (version pinned in <code>pyproject.toml</code>) across all selected rules except the four complexity rules: no function-body imports, no broad <code>except Exception</code> outside allowed boundaries, no silent swallowing, no private-member bypasses.</td><td>Fix the violation; never add an entry to <code>quality/ceilings.toml</code>.</td></tr>
+<tr><td><code>complexity</code></td><td><code>ruff</code> <code>C901</code> (10), <code>PLR0913</code> (5 params), <code>PLR0912</code> (12 branches) and <code>PLR0915</code> (50 statements) per function against <code>quality/ceilings.toml</code>.</td><td>Keep new functions within the limits, and never let a listed function get worse.</td></tr>
+<tr><td><code>fitness</code></td><td><code>scripts/fitness.py</code>: source files over 18,000 non-blank characters may not grow; no <code>suppress(Exception)</code>; no new suppression comments (<code>type: ignore</code>, <code>noqa</code>, <code>pyright:</code>, <code>eslint-disable</code>, <code>@ts-expect-error</code>); every code path named in key docs exists; Markdown only in allowed folders; lessons after 49 name a real check or <code>No check:</code>.</td><td>Follow the rule printed on each <code>NEW</code>, <code>WORSE</code> or <code>STALE</code> line. After fixing a listed item, run <code>scripts/fitness.py --tighten</code>.</td></tr>
+<tr><td><code>vulture</code></td><td>Dead Python code at 80% confidence in <code>src/</code> (zero known violations today).</td><td>Delete proven dead code, or use it.</td></tr>
+<tr><td><code>pyright</code></td><td>Backend static type checking (<code>standard</code> on <code>src/</code>, <code>strict</code> on <code>domain/</code>; zero errors today).</td><td>Fix the type errors; do not add a suppression comment.</td></tr>
+<tr><td><code>api-types</code></td><td><code>scripts/api_types.py --check</code> verifies <code>frontend/generated/api.ts</code> matches FastAPI's OpenAPI schema.</td><td>Run <code>.venv/bin/python scripts/api_types.py</code> and commit the regenerated file. Never edit it by hand.</td></tr>
+<tr><td><code>types</code></td><td>Frontend TypeScript check (<code>npm run typecheck</code>).</td><td>Fix the type error in <code>frontend/src/</code>.</td></tr>
+<tr><td><code>mockups</code></td><td>Design mockups TypeScript check (<code>tsc -p mockups --noEmit</code>).</td><td>Fix the type error in <code>frontend/mockups/</code>.</td></tr>
+<tr><td><code>ui-lint</code></td><td>ESLint on <code>frontend/src/</code> (<code>npm run lint</code>): enforces Rules of Hooks, no <code>any</code>, <code>fetch</code> only in <code>api.ts</code>, <code>EventSource</code> only in <code>useRunEvents.ts</code>, and no cross-imports between step pages.</td><td>Fix the lint error. Do not add to <code>frontend/eslint-suppressions.json</code> (empty today).</td></tr>
+<tr><td><code>knip</code></td><td>Dead frontend code: unused files, exports, types and dependencies (zero known violations today).</td><td>Remove the unused item or wire it in.</td></tr>
+<tr><td><code>ui-tests</code></td><td>Frontend unit tests (<code>npm test</code>: vitest, pure logic, no browser).</td><td>Fix the failing frontend test.</td></tr>
+<tr><td><code>lists</code></td><td>Compares <code>quality/ceilings.toml</code>, <code>ignore_imports</code> and <code>frontend/eslint-suppressions.json</code> with the branch point: lists may only go down.</td><td>Remove any added or raised entry. Use <code>scripts/fitness.py --move OLD NEW</code> when renaming or moving listed code. <code>ALLOW_LISTS=1</code> is owner-only.</td></tr>
+<tr><td><code>config</code></td><td>Verifies the gate's scripts and tool settings (<code>check.py</code>, <code>fitness.py</code>, <code>api_types.py</code>, ruff, pyright, eslint, tsc, knip, npm scripts and import contracts) were not edited.</td><td>Revert the gate config edit. Changing what the gate measures requires an ADR and owner-only <code>ALLOW_CONFIG=1</code>.</td></tr>
+<tr><td><code>dist</code></td><td>Nothing under <code>frontend/dist</code> changed on your branch.</td><td>It prints the command that drops those changes. Built screens are rebuilt after merge; you never commit them.</td></tr>
+<tr><td><code>secrets</code></td><td>No token, private key or lab password in added lines, and no real email address in <code>tests/fixtures/</code> (use <code>lab-user@example.com</code>).</td><td>Remove it. If a secret was ever pushed, tell the owner immediately.</td></tr>
+<tr><td><code>ignored</code></td><td>A warning: files under <code>src/</code>, <code>tests/</code> or <code>frontend/src/</code> that git is ignoring.</td><td>See section 26, "git ignores my new file".</td></tr>
+</table>
+<p>It ends with a block of text. Paste that block into the pull request.</p>
+<p><code>scripts/install_hooks.sh</code> enables two hooks in <code>.githooks/</code>: <code>pre-commit</code> refuses any commit that changes <code>frontend/dist</code> or contains a token or private key, and <code>pre-push</code> runs <code>scripts/check.py</code> before allowing a push. Never bypass them with <code>--no-verify</code>.</p>
+
+<h2 id="pr">10. The pull request</h2>
+<p>Open it on github.hpe.com against <code>main</code>. The template asks for:</p>
+<dl class="kv">
+  <dt>Title</dt><dd><code>BL-NN: what changes, in plain words</code>. It becomes the commit message on <code>main</code>, so write it for someone reading the history a year from now.</dd>
+  <dt>What and why</dt><dd>Two or three sentences, and <code>Closes #N</code>.</dd>
+  <dt>Check output</dt><dd>The block from <code>check.py</code>, pasted.</dd>
+  <dt>Live run</dt><dd>Tick one. It ran on the lab (which script, which jump box, when, the result). It has not run yet, so it is "built, pending live run". Or it does not need one because nothing reaches hardware.</dd>
+  <dt>Checklist</dt><dd>No <code>frontend/dist</code>; screenshots at 1366 x 768 for a screen change; a new device command is on the allowlist with a test; docs updated; no secrets or customer data.</dd>
+</dl>
+<p>Keep pull requests small enough to read in one sitting. If you are unsure whether you are on the right track, open a draft pull request early and ask.</p>
+
+<h2 id="branches">11. Branches, machines and the lab</h2>
+<p>The code lives in one place, but it has to reach three kinds of machine, and one of them cannot reach the code's home. This picture is the whole story.</p>
+
+<figure>
+<svg viewBox="0 0 1000 460" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Where the code lives and how it reaches laptops, the lab jump box and engineers">
+  <defs><marker id="ar4" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#676767"/></marker></defs>
+  <rect class="b-brand" x="20" y="20" width="620" height="160" rx="10"/>
+  <text x="330" y="48" text-anchor="middle" class="t-strong">github.hpe.com, inside HPE's network</text>
+  <text x="330" y="68" text-anchor="middle" class="t-weak t-small">the home of the code, the issues, the pull requests and the releases</text>
+  <g class="t-small">
+    <rect class="b" x="40" y="86" width="180" height="76" rx="6"/><text x="130" y="110" text-anchor="middle" class="t-strong">main</text><text x="130" y="130" text-anchor="middle" class="t-weak">the whole repository;</text><text x="130" y="146" text-anchor="middle" class="t-weak">changed by pull request only</text>
+    <rect class="b" x="240" y="86" width="180" height="76" rx="6"/><text x="330" y="110" text-anchor="middle" class="t-strong">feat/bl-NN-name</text><text x="330" y="130" text-anchor="middle" class="t-weak">your branch, one issue;</text><text x="330" y="146" text-anchor="middle" class="t-weak">deleted after merge</text>
+    <rect class="b" x="440" y="86" width="180" height="76" rx="6"/><text x="530" y="110" text-anchor="middle" class="t-strong">jumpbox-package</text><text x="530" y="130" text-anchor="middle" class="t-weak">just the app folder, built;</text><text x="530" y="146" text-anchor="middle" class="t-weak">refreshed after each merge</text>
+  </g>
+  <rect class="b" x="680" y="20" width="300" height="160" rx="10"/>
+  <text x="830" y="48" text-anchor="middle" class="t-strong">github.com, public</text>
+  <text x="830" y="68" text-anchor="middle" class="t-weak t-small">SaiHPE/Greenlake-Automation</text>
+  <g class="t-small">
+    <rect class="b-warn" x="700" y="86" width="260" height="76" rx="6"/><text x="830" y="110" text-anchor="middle" class="t-strong">jumpbox-test</text><text x="830" y="130" text-anchor="middle" class="t-weak">one branch, for lab runs only;</text><text x="830" y="146" text-anchor="middle" class="t-weak">no main, no releases, nothing secret</text>
+  </g>
+  <rect class="b-soft" x="20" y="300" width="300" height="120" rx="8"/>
+  <text x="170" y="330" text-anchor="middle" class="t-strong">Your laptop</text>
+  <text x="170" y="352" text-anchor="middle" class="t-weak t-small">a full clone, on the HPE VPN</text>
+  <text x="170" y="370" text-anchor="middle" class="t-weak t-small">code, tests, pull requests</text>
+  <text x="170" y="388" text-anchor="middle" class="t-weak t-small">and the push script for lab runs</text>
+  <rect class="b-soft" x="360" y="300" width="300" height="120" rx="8"/>
+  <text x="510" y="330" text-anchor="middle" class="t-strong">An engineer's machine</text>
+  <text x="510" y="352" text-anchor="middle" class="t-weak t-small">downloads the release zip,</text>
+  <text x="510" y="370" text-anchor="middle" class="t-weak t-small">or clones jumpbox-package,</text>
+  <text x="510" y="388" text-anchor="middle" class="t-weak t-small">and runs start.cmd</text>
+  <rect class="b-soft" x="700" y="300" width="280" height="120" rx="8"/>
+  <text x="840" y="330" text-anchor="middle" class="t-strong">labrat, the lab jump box</text>
+  <text x="840" y="352" text-anchor="middle" class="t-weak t-small">Windows, next to the lab arrays;</text>
+  <text x="840" y="370" text-anchor="middle" class="t-weak t-small">cannot reach github.hpe.com,</text>
+  <text x="840" y="388" text-anchor="middle" class="t-weak t-small">so it fetches from github.com</text>
+  <g class="ln" marker-end="url(#ar4)">
+    <line x1="130" y1="162" x2="150" y2="298"/>
+    <line x1="190" y1="298" x2="330" y2="164"/>
+    <line x1="530" y1="162" x2="510" y2="298"/>
+    <path d="M300,300 C300,230 560,230 700,124"/>
+    <line x1="830" y1="162" x2="840" y2="298"/>
+  </g>
+  <text x="100" y="236" class="t-weak t-small" text-anchor="end">pull main</text>
+  <text x="300" y="236" class="t-weak t-small">push your branch</text>
+  <text x="560" y="236" class="t-weak t-small">release zip</text>
+  <text x="470" y="282" class="t-weak t-small">push_jumpbox_test.sh</text>
+  <text x="850" y="236" class="t-weak t-small">git fetch; git reset --hard</text>
+  <text x="500" y="445" text-anchor="middle" class="t-weak">The code's home is github.hpe.com. github.com is only a hand-off point for lab runs, because the lab cannot see inside HPE's network.</text>
+</svg>
+<figcaption>Four branches matter: <code>main</code>, your <code>feat/…</code> branch, <code>jumpbox-package</code> (what engineers run) and <code>jumpbox-test</code> (what the lab runs, on github.com only).</figcaption>
+</figure>
+
+<table>
+<tr><th>Branch</th><th>Where</th><th>What is on it</th><th>Who pushes it</th></tr>
+<tr><td><code>main</code></td><td>github.hpe.com</td><td>The whole repository. Protected: pull requests only, with the owner's approval; no force push, no deletion.</td><td>The owner, by merging.</td></tr>
+<tr><td><code>feat/bl-NN-short-name</code></td><td>github.hpe.com</td><td>One issue's work, branched from <code>main</code>. Deleted after merge.</td><td>You.</td></tr>
+<tr><td><code>jumpbox-package</code></td><td>github.hpe.com</td><td>Only the app folder, with the built screens, as a flat folder. Engineers and the release zip come from here.</td><td>The owner's <code>after_merge.sh</code>.</td></tr>
+<tr><td><code>jumpbox-test</code></td><td>github.com only</td><td>Any committed branch, for one lab run. Scratch; overwritten every time.</td><td>Whoever has the lab booked, with <code>scripts/push_jumpbox_test.sh</code>.</td></tr>
+</table>
+
+<div class="box warn">
+<strong>github.com is public</strong>
+Anything you send with the push script can be read by anyone. The hook and <code>check.py</code> stop tokens and lab passwords. Customer names and addresses are on you; they do not belong in the code in the first place.
+</div>
+
+<h2 id="lab">12. Running on the lab</h2>
+<p>Do this when your change reaches an array, a switch, vCenter, a host or GreenLake. Book the lab with the team first. Only one person can run at a time: two runs would fight over the same arrays and the same port on the jump box.</p>
+
+<ol class="steps">
+  <li><strong>Once per jump box.</strong> In PowerShell on labrat, put the lab passwords in the app's <code>.env</code>. The lab scripts read them from there, so they never prompt and the passwords are never in git.
+  <pre style="margin:8px 0 0"><code>cd $env:USERPROFILE\Downloads\alletra_onboard
+Add-Content .env "`nLAB_ARRAY_PW=&lt;the lab arrays' 3paradm password&gt;"
+Add-Content .env "LAB_DEFAULT_PW=&lt;the lab vCenter and switch password&gt;"</code></pre></li>
+  <li><strong>Once per laptop.</strong> <code>gh auth login --hostname github.com &amp;&amp; gh auth setup-git --hostname github.com</code>.</li>
+  <li><strong>Each run, on your laptop.</strong> Commit your work, then from the repository root (Git Bash on Windows):
+  <pre style="margin:8px 0 0"><code>Provisioning_Automation/alletra_onboard/scripts/push_jumpbox_test.sh</code></pre>
+  It builds the screens from your <code>frontend/src</code>, packs the app folder with them, and pushes that to <code>jumpbox-test</code> on github.com. It never changes your own branch.</li>
+  <li><strong>Each run, on labrat.</strong> One paste. Pick the script from <code>lab/README.md</code>:
+  <pre style="margin:8px 0 0"><code>cd $env:USERPROFILE\Downloads\alletra_onboard; git fetch origin jumpbox-test; git reset --hard origin/jumpbox-test; .\.venv\Scripts\python.exe lab\ui_live_lab.py</code></pre>
+  The script writes <code>~\Downloads\&lt;name&gt;.zip</code> with PASS and FAIL lines and the evidence. Attach that to the pull request.</li>
+  <li><strong>When you are done,</strong> put the jump box back on released code: run the push script from an up-to-date <code>main</code>, then the same paste without the last command.</li>
+</ol>
+<p>Read a lab script's header before you run it; it says what it changes on the arrays. Scripts that create things give them names starting with <code>zz_</code> and remove them at the end. If you write a new one, follow <code>lab/README.md</code>.</p>
+
+<h2 id="owner">13. After a merge, and releases</h2>
+<p>You do not need to do any of this, but you will see it happen.</p>
+<p>After merging, the owner runs <code>scripts/after_merge.sh</code>. It pulls <code>main</code>, rebuilds the screens from <code>frontend/src</code> and commits them if they changed, refreshes <code>jumpbox-package</code>, and refreshes the rolling "latest" download zip on github.hpe.com. That is how your change reaches the engineers.</p>
+<p>Numbered releases (<code>vX.Y.Z</code>) are also made by hand. The owner tags <code>main</code>, and on a Windows laptop on the VPN runs <code>scripts/publish_release.ps1 -Tag vX.Y.Z -BuildExe</code>. It builds three Windows <code>.exe</code> bundles (one that uses the installed browser, one with a browser inside, one with only the onboarding steps), runs a self-test and a smoke test on each, and attaches them to the release. The script refuses if the tag is not on github.hpe.com or the checkout is not the tagged code.</p>
+</section>
+
+<!-- ============================================================ HOW THE CODE WORKS -->
+<section class="part">
+<div class="label">How the code works</div>
+<h2 id="layers">14. The four layers</h2>
+<p class="where">Where this fits: the backend box in section 2, opened up.</p>
+<p>The Python code under <code>src/alletra_onboard/</code> is split into four layers, and imports only point inward: entrypoints (<code>api/</code>, <code>cli/</code>) &rarr; <code>application/</code> &rarr; <code>adapters/</code> &rarr; <code>domain/</code>. Inside <code>application/</code>, workflow packages also follow a strict downward order: <code>service.py</code> &rarr; <code>documents/</code> &rarr; step contexts (<code>onboarding/</code>, <code>provisioning/</code>, <code>snapshots/</code>, <code>replication/</code>, <code>unified_file/</code>) &rarr; <code>runs/</code> &rarr; <code>platform/</code>. Import-linter enforces every one of these boundaries in <code>pyproject.toml</code> and <code>quality/imports-type-only.toml</code> on every run of <code>scripts/check.py</code>.</p>
+
+<figure>
+<svg viewBox="0 0 1000 300" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="The four layers and which may depend on which">
+  <defs><marker id="ar5" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#676767"/></marker></defs>
+  <g class="t-small">
+    <rect class="b" x="20" y="40" width="210" height="150" rx="8"/>
+    <text x="125" y="68" text-anchor="middle" class="t-strong" style="font-size:15px">api/, cli/</text>
+    <text x="125" y="92" text-anchor="middle" class="t-weak">create_app (app.py),</text><text x="125" y="108" text-anchor="middle" class="t-weak">api/routes/, schemas.py, CLI</text>
+    <text x="125" y="140" text-anchor="middle">Thin. Validates input, calls</text><text x="125" y="156" text-anchor="middle">the service, turns errors into</text><text x="125" y="172" text-anchor="middle">HTTP codes.</text>
+    <rect class="b" x="270" y="40" width="210" height="150" rx="8"/>
+    <text x="375" y="68" text-anchor="middle" class="t-strong" style="font-size:15px">application/</text>
+    <text x="375" y="92" text-anchor="middle" class="t-weak">the steps, the plans,</text><text x="375" y="108" text-anchor="middle" class="t-weak">the run coordinator</text>
+    <text x="375" y="140" text-anchor="middle">Knows what the tool does and</text><text x="375" y="156" text-anchor="middle">in what order. Builds clients</text><text x="375" y="172" text-anchor="middle">only via clients.py factories.</text>
+    <rect class="b-brand" x="520" y="40" width="210" height="150" rx="8"/>
+    <text x="625" y="68" text-anchor="middle" class="t-strong" style="font-size:15px">domain/</text>
+    <text x="625" y="92" text-anchor="middle" class="t-weak">models, workflow, events,</text><text x="625" y="108" text-anchor="middle" class="t-weak">errors, Approval, ports</text>
+    <text x="625" y="140" text-anchor="middle">Pure Python (strict pyright).</text><text x="625" y="156" text-anchor="middle">No network, no files, no DB.</text><text x="625" y="172" text-anchor="middle">Depends on nothing else.</text>
+    <rect class="b" x="770" y="40" width="210" height="150" rx="8"/>
+    <text x="875" y="68" text-anchor="middle" class="t-strong" style="font-size:15px">adapters/</text>
+    <text x="875" y="92" text-anchor="middle" class="t-weak">one folder per outside system</text><text x="875" y="108" text-anchor="middle" class="t-weak">(greenlake, array, vcenter, …)</text>
+    <text x="875" y="140" text-anchor="middle">The only code that does I/O.</text><text x="875" y="156" text-anchor="middle">Raises domain DeviceError;</text><text x="875" y="172" text-anchor="middle">never imports app or api.</text>
+  </g>
+  <g class="ln" marker-end="url(#ar5)"><line x1="230" y1="115" x2="268" y2="115"/><line x1="480" y1="115" x2="518" y2="115"/><line x1="770" y1="115" x2="732" y2="115"/></g>
+  <path class="ln ln-dash" d="M375,190 C375,250 875,250 875,192" marker-end="url(#ar5)"/>
+  <text x="625" y="262" text-anchor="middle" class="t-weak t-small">application reaches adapters only through clients.py and writer_clients.py factories, so tests pass fakes (section 24)</text>
+</svg>
+<figcaption>Arrows mean "may depend on". Import-linter rejects any cross-layer leak, cycle, or network/SSH/browser library imported outside <code>adapters/</code>.</figcaption>
+</figure>
+
+<table>
+<tr><th style="width:18%">Folder</th><th>What is in it</th></tr>
+<tr><td><code>domain/</code></td><td>Pydantic models for runs, spreadsheets, discovery, array ports, zoning, provisioning, replication, snapshots, migration and Unified File. The step registry in <code>workflow.py</code>; the typed event registry in <code>events.py</code>; the single <code>DeviceError</code> hierarchy in <code>errors.py</code>; single-use <code>Approval</code> in <code>approval.py</code>; link-local wizard URL rules in <code>cloudinit_url.py</code>; shared pure CLI text parsers in <code>array_parse.py</code> (ADR 0029); rate limits and redaction in <code>policies.py</code>; and <code>RunStore</code> and <code>StoredCredentialsUnreadableError</code> in <code>ports.py</code>.</td></tr>
+<tr><td><code>application/</code></td><td>One package per context: <code>onboarding/</code> (GreenLake and the two wizards), <code>provisioning/</code> (discovery, array ports, zoning, block planning and apply, path verify), <code>snapshots/</code> (snapshots and schedules), <code>replication/</code> (RC read, check, plan, link check, partnership and group apply, verify, failover), <code>unified_file/</code> (WSAPI v3 read-only logic; imports <code>domain/</code> only), <code>documents/</code> (verify, handover and the as-built), <code>runs/</code> (<code>coordinator.py</code>, <code>console.py</code>, <code>writer_clients.py</code>, <code>apply_record.py</code>, <code>event_bus.py</code>, <code>trust.py</code>), and <code>platform/</code> (<code>init_sheet.py</code>, <code>init_sheet_tabs.py</code>, <code>intake.py</code>, <code>proxy.py</code>, <code>prereqs.py</code>, <code>configuring.py</code>, <code>clients.py</code>). <code>service.py</code> wires them all for the API.</td></tr>
+<tr><td><code>adapters/</code></td><td><code>greenlake/</code> (REST + OAuth), <code>array/</code> (read-only <code>cli_client.py</code>, <code>wsapi_client.py</code> <code>WsapiReader</code>, <code>wsapi_writer.py</code> <code>WsapiWriter</code>, GET-only <code>wsapi_v3_client.py</code>, write-scoped <code>rc_cli_client.py</code>, <code>snap_cli_client.py</code> and <code>port_cli_client.py</code>), <code>vcenter/</code>, <code>fabric/</code> (read-only <code>brocade_client.py</code>), <code>hosts/</code> (Linux SSH, Windows WinRM), <code>browser/</code> (Playwright wizards and locators), <code>persistence/</code> (SQLite and Fernet <code>secrets.py</code>), <code>system/</code> (clock, Discovery Tool, network probe, terminal), plus shared plumbing in <code>tls.py</code>, <code>device_trust.py</code> and <code>command_log.py</code>.</td></tr>
+<tr><td><code>api/</code>, <code>cli/</code></td><td><code>api/app.py</code> (<code>create_app</code>, <code>/health</code>, <code>/app/profile</code>, static UI mount) delegating to per-area routers under <code>api/routes/</code>; Pydantic request/response and OpenAPI documentation models in <code>api/schemas.py</code>; the command line in <code>cli/main.py</code> (<code>onboard ui</code>, <code>onboard api</code>, <code>onboard check</code>).</td></tr>
+</table>
+<p>See <code>docs/design/HLD.md</code> (§5) for the full C4 component diagram and <code>docs/design/LLD.md</code> (§1) for boundaries beyond the Python import contracts. Source files over 18,000 non-blank characters are tracked in <code>quality/ceilings.toml</code> (<code>[file-size]</code>) and may not grow.</p>
+
+<h2 id="run">15. A run</h2>
+<p class="where">Where this fits: the spreadsheet and the arrow into the tool, in section 1.</p>
+<p>A run starts with the spreadsheet and ends with the hand-over document. Here is how it comes into being.</p>
+<ol class="steps">
+  <li><strong>The engineer uploads the spreadsheet.</strong> <code>platform/init_sheet.py</code> reads the workbook layout, core tabs and array-port tabs, while <code>platform/init_sheet_tabs.py</code> parses the optional workflow tabs (Replication, Snapshots, Migration). The workbook mirrors HPE's initialisation worksheet: core tabs (<em>Initialisation</em>, <em>Provisioning</em>, <em>Volumes</em>, <em>Hosts</em>, <em>Host sets</em>) plus optional tabs (<em>Replication</em>, <em>Replication network</em>, <em>iSCSI network</em>, <em>Peer ports</em>, <em>Migration</em>, <em>Snapshots</em>). Parsing produces <code>ArrayWorkItem</code> (array identity, network, GreenLake and DSCC settings) and <code>ProvisioningIntent</code> (targets, hosts, volumes, sets and any optional tabs). A workbook that names two different arrays is refused. Only a problem in the initialisation fields refuses the upload; problems in optional tabs are listed and stop only a run whose chosen steps use that tab.</li>
+  <li><strong>The parsed sheet waits on the server.</strong> It is stored under a one-time token in <code>pending_sheets</code> (with passwords encrypted at rest), and the browser gets only the token and a summary with passwords blanked. Device passwords never go back to the browser.</li>
+  <li><strong>The engineer picks a mode,</strong> and <code>POST /runs/from-sheet</code> validates the chosen steps against the held workbook and turns the token into a run. The token is used up. From here on, every step reads what it needs from the run.</li>
+</ol>
+
+<h3>Modes and the step registry</h3>
+<p>The mode decides which steps the run has. The step list and mode presets exist in exactly one place: <code>STEP_REGISTRY</code> and <code>_MODE_STEPS</code> in <code>domain/workflow.py</code>. The UI renders them from <code>GET /app/profile</code>, so the frontend never holds its own copy. Every <code>StepDef</code> also names its live lab script (or why there is none). In the <code>init-only</code> build profile (<code>ALLETRA_PROFILE</code>), <code>/app/profile</code> locks the mode chooser to <code>FULL_ONBOARDING</code>.</p>
+<table>
+<tr><th>Key</th><th>On screen</th><th>Full onboarding</th><th>Provision only</th><th>Both</th><th>Provision, then replicate</th><th>Migrate<sup>*</sup></th><th>Verify only</th></tr>
+<tr><td><code>greenlake</code></td><td>GreenLake registration</td><td>✓</td><td></td><td>✓</td><td></td><td></td><td></td></tr>
+<tr><td><code>cloudinit</code></td><td>Cloud Connectivity</td><td>✓</td><td></td><td>✓</td><td></td><td></td><td></td></tr>
+<tr><td><code>dscc</code></td><td>DSCC Setup</td><td>✓</td><td></td><td>✓</td><td></td><td></td><td></td></tr>
+<tr><td><code>discover</code></td><td>Discovery</td><td></td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td></td></tr>
+<tr><td><code>ports</code></td><td>Array ports</td><td></td><td>✓</td><td>✓</td><td>✓</td><td></td><td></td></tr>
+<tr><td><code>zoning</code></td><td>SAN Zoning</td><td></td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td></td></tr>
+<tr><td><code>migrate</code></td><td>Migration<sup>*</sup></td><td></td><td></td><td></td><td></td><td>✓</td><td></td></tr>
+<tr><td><code>provision</code></td><td>Provision storage</td><td></td><td>✓</td><td>✓</td><td>✓</td><td></td><td></td></tr>
+<tr><td><code>replicate</code></td><td>Replication</td><td></td><td></td><td></td><td>✓</td><td></td><td></td></tr>
+<tr><td><code>failover_test</code></td><td>Failover test</td><td></td><td></td><td></td><td>✓</td><td></td><td></td></tr>
+<tr><td><code>snapshots</code></td><td>Snapshots (Custom only)</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+<tr><td><code>verify</code></td><td>Verify configuration</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td></tr>
+<tr><td><code>asbuilt</code></td><td>As-built document</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td></tr>
+</table>
+<p><sup>*</sup><code>migrate</code> is listed in <code>NOT_BUILT_STEPS</code> in <code>domain/workflow.py</code>; the UI greys out Migrate and creating a run with it is refused until the step is built. <strong>Custom</strong> lets the engineer tick any available combination (including <code>snapshots</code>). Creating a run refuses combinations missing their required workbook tab or an empty Volumes tab when <code>provision</code> is picked.</p>
+
+<h3>What a run remembers</h3>
+<dl class="kv">
+  <dt><code>run_id</code></dt><dd>A random id. The browser remembers which one it is looking at.</dd>
+  <dt><code>serial_number</code></dt><dd>Which array.</dd>
+  <dt><code>mode</code>, <code>selected_steps</code></dt><dd>Which steps.</dd>
+  <dt><code>status</code></dt><dd>Is something happening right now, and is the engineer needed? Values such as <code>ready</code>, <code>running</code>, <code>waiting_for_operator</code>, <code>retryable_failure</code>, <code>succeeded</code>.</dd>
+  <dt><code>current_phase</code></dt><dd>Where in the workflow the run is.</dd>
+  <dt>its events</dt><dd>Everything that happened, in order (section 17).</dd>
+</dl>
+
+<h3>What the status means</h3>
+<p>The status is one value for the whole run, not one per step. It answers "is anything happening, and is the engineer needed".</p>
+<table>
+<tr><th style="width:22%">Status</th><th>Meaning</th><th>What the engineer can do</th></tr>
+<tr><td><code>ready</code></td><td>Nothing is running. The last step finished and needs no decision.</td><td>Press the next button.</td></tr>
+<tr><td><code>running</code></td><td>A background task is working for this run.</td><td>Watch the progress lines. A second button press gets 409.</td></tr>
+<tr><td><code>waiting_for_operator</code></td><td>A step finished and put something on screen that needs a decision: a plan to approve, a zoning command set to hand over, a path report to read.</td><td>Read it, then approve, hand over, or re-run.</td></tr>
+<tr><td><code>retryable_failure</code></td><td>A step failed or crashed. The run is intact; the last event says what went wrong.</td><td>Fix the cause (sheet, network, GreenLake state) and run the step again, or start a new run if the sheet must change.</td></tr>
+<tr><td><code>succeeded</code></td><td>The engineer confirmed the end of the run.</td><td>Download the as-built.</td></tr>
+</table>
+<p>Keys and phases are different things, and events carry the phase. A step <em>key</em> (<code>greenlake</code>, <code>provision</code>) is what the engineer selects and what the screen renders. A <em>phase</em> (<code>GL_REGISTER_DEVICE</code>, <code>STORAGE_PROVISION</code>) is where the run is, and it is what <code>current_phase</code> and every event record. Most steps have one phase. GreenLake registration has six, one per sub-step, so its progress reads sensibly in the event list. The registry in <code>domain/workflow.py</code> says which phase a step lands on, and that is how a run that was closed mid-way reopens on the right screen.</p>
+
+<h2 id="button">16. What happens when you press a button</h2>
+<p class="where">Where this fits: inside any one step box in section 1.</p>
+<p>Every step works the same way, so this one sequence explains most of the application layer. Take "Create storage objects" on the Provision storage screen as the example.</p>
+
+<figure>
+<svg viewBox="0 0 1000 470" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Sequence of a button press: browser, routes, step service, coordinator, device">
+  <defs><marker id="ar6" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#2e2e2e"/></marker></defs>
+  <g class="t-strong" text-anchor="middle"><text x="90" y="26">Browser</text><text x="290" y="26">api/routes/</text><text x="490" y="26">step service</text><text x="690" y="26">RunCoordinator</text><text x="890" y="26">adapter and device</text></g>
+  <g class="ln-faint" stroke-dasharray="4 4"><line x1="90" y1="38" x2="90" y2="440"/><line x1="290" y1="38" x2="290" y2="440"/><line x1="490" y1="38" x2="490" y2="440"/><line x1="690" y1="38" x2="690" y2="440"/><line x1="890" y1="38" x2="890" y2="440"/></g>
+  <g class="ln-dark" marker-end="url(#ar6)">
+    <line x1="90" y1="70" x2="288" y2="70"/><line x1="290" y1="106" x2="488" y2="106"/><line x1="490" y1="214" x2="688" y2="214"/><line x1="288" y1="250" x2="92" y2="250"/>
+    <line x1="690" y1="294" x2="888" y2="294"/><line x1="888" y1="330" x2="692" y2="330"/><line x1="688" y1="416" x2="92" y2="416"/>
+  </g>
+  <g class="t-small">
+    <text x="190" y="62" text-anchor="middle">POST /runs/{id}/storage/apply</text>
+    <text x="390" y="98" text-anchor="middle">service.start_storage_apply(run_id, approved_plan)</text>
+    <rect class="b-info" x="340" y="122" width="300" height="74" rx="6"/>
+    <text x="490" y="144" text-anchor="middle" class="t-strong">preconditions + Approval</text>
+    <text x="490" y="163" text-anchor="middle">held plan? no blockers? plan_id matches?</text>
+    <text x="490" y="180" text-anchor="middle">issue single-use Approval, drop held plan</text>
+    <text x="590" y="206" text-anchor="middle">spawn(work, approval)</text>
+    <text x="190" y="242" text-anchor="middle">200 and the run record, straight away</text>
+    <text x="790" y="286" text-anchor="middle">run_approved: undo saved, write, read-back</text>
+    <text x="790" y="322" text-anchor="middle">every command recorded; Approval spent</text>
+    <rect class="b-brand" x="540" y="346" width="300" height="54" rx="6"/>
+    <text x="690" y="368" text-anchor="middle" class="t-strong">emit(events.STORAGE_APPLIED, data)</text><text x="690" y="387" text-anchor="middle">set_state(run, READY)</text>
+    <text x="390" y="408" text-anchor="middle">the event arrives over the open stream (SSE)</text>
+    <text x="500" y="458" text-anchor="middle" class="t-weak">The request returns in milliseconds. The screen updates when the event arrives, however long the array takes.</text>
+  </g>
+</svg>
+<figcaption>Four hand-offs: a router, a step service, the coordinator, an adapter. The result travels back as a typed event, never as the response to the original request.</figcaption>
+</figure>
+
+<ol class="steps">
+  <li><strong>The route calls one method on the service.</strong> <code>application/service.py</code> is a thin front door. It holds <code>RunCoordinator</code>, <code>ConsoleService</code> and the step services (<code>OnboardingSteps</code>, <code>DiscoveryZoningSteps</code>, <code>ArrayPortsSteps</code>, <code>ProvisioningSteps</code>, <code>ReplicationSteps</code>, <code>SnapshotSteps</code>, <code>DocumentSteps</code>) and passes each call to the right one.</li>
+  <li><strong>The step service checks its preconditions.</strong> If they fail it raises <code>StepPreconditionError</code> with a sentence an engineer can read, and the route returns HTTP 409. For an array write, it also checks <code>plan_id</code> with <code>check_approval</code>, requests a single-use <code>Approval</code> from <code>coord.issue_approval</code>, and pops the held plan so it cannot be applied twice.</li>
+  <li><strong>The coordinator starts the work in the background</strong> (<code>spawn</code>). Only one task (or unspent approval) may be live per run at a time. A second button press gets <code>RunBusyError</code>, also a 409.</li>
+  <li><strong>Blocking device work runs in a thread.</strong> Read steps use <code>asyncio.to_thread</code>; write steps use <code>coord.run_approved(approval, fn)</code>, which binds the durable undo saver onto the approval and spends the approval in the worker thread's own <code>finally</code> block.</li>
+  <li><strong>Results and progress are typed events.</strong> The step calls <code>coordinator.emit(run_id, phase, event_type, message, data)</code> using an <code>EventType[D]</code> constant from <code>domain/events.py</code>, so pyright checks the payload model at every emit site. The run's <code>status</code> is set separately with <code>set_state</code>.</li>
+  <li><strong>A crash cannot leave a run stuck.</strong> The task runs inside <code>_guarded</code>. An unexpected exception becomes a <code>step.crashed</code> event and a retryable failure; an unclosed write leaves its <code>apply_in_progress</code> record on disk for automatic recovery on reopen (section 18).</li>
+  <li><strong>Every device command and trust check is bound to the task.</strong> <code>spawn</code> copies <code>contextvars</code> with <code>command_log.bind</code> and <code>device_trust.bind</code>. Each adapter records its commands with secrets redacted, feeding the Console tab under each step.</li>
+</ol>
+
+<pre><code># application/provisioning/steps.py, shortened. Every write step follows this shape.
+def start_storage_apply(self, run_id, *, approved_plan):
+    run, _intent, _discovery = self._ready(run_id)
+    inputs = self._previewed_plan(run_id)                                   # 2. preconditions
+    if inputs is None:
+        raise StepPreconditionError("no provisioning plan to apply — run the provisioning preview first")
+    if inputs.plan.blockers:
+        raise StepPreconditionError("the plan has conflicts that must be resolved on the array first: ...")
+    check_approval(approved_plan, inputs.plan.plan_id)                      # the id of the plan that was ticked
+    approval = self._coord.issue_approval(run_id, "storage", {"A": inputs.intent.array})
+    self._plan.pop(run_id, None)
+    self._coord.spawn(run_id, self._run_storage_apply(run, inputs, approval), approval=approval)  # 3. background
+    return run
+
+async def _run_storage_apply(self, run, inputs, approval):
+    coord = self._coord
+    coord.set_state(run, RunStatus.RUNNING, WorkflowPhase.STORAGE_PROVISION)
+    coord.emit(run.run_id, phase, events.STORAGE_APPLY_STARTED, "Creating host, volumes and exports…")
+    result = await coord.run_approved(approval, partial(apply.apply_plan, inputs, approval))      # 4. thread + undo
+    coord.set_state(run, RunStatus.RETRYABLE_FAILURE if result.error else RunStatus.READY, phase)
+    coord.emit(run.run_id, phase, events.STORAGE_APPLY_FAILED if result.error else events.STORAGE_APPLIED,
+               result.error or summary, events.StorageResultData(result=result))                  # 5. typed event
+</code></pre>
+
+<h2 id="events">17. How the screen knows what happened</h2>
+<p class="where">Where this fits: the "live events" arrow from the backend to the browser in section 2.</p>
+<p>Events are the record, not a side channel. Each one has the run id, the phase, a type such as <code>storage.applied</code>, a message written for the engineer, a data payload (the report, the plan, the result) and a time. When a step emits one, two things happen: it is appended to the <code>run_events</code> table in SQLite, and it is pushed to every open browser tab over Server-Sent Events on <code>GET /runs/{id}/stream</code> (handled by <code>api/routes/events.py</code> with a periodic heartbeat set by <code>SSE_HEARTBEAT_S</code> in <code>api/routes/common.py</code>).</p>
+<p>The screen is drawn from the events alone. The newest <code>storage.previewed</code> event is the plan on screen; a <code>storage.applied</code> newer than that preview is the result; a <code>step.crashed</code> or <code>*.failed</code> marks the step as failed. When you refresh the page, or restart the backend, <code>frontend/src/useRunEvents.ts</code> replays <code>GET /runs/{id}/events</code>, opens SSE, deduplicates by <code>event_id</code>, and the screen is exactly as it was.</p>
+<p>One event, as the browser receives it on the stream. Each frame is one line starting with <code>data:</code> and a blank line; the backend sends <code>: heartbeat</code> every <code>SSE_HEARTBEAT_S</code> seconds so proxies keep the connection open.</p>
+<pre><code>data: {"event_id": "6f1c…", "run_id": "a9d2…", "phase": "STORAGE_PROVISION",
+       "event_type": "storage.applied",
+       "message": "Provisioning complete — 5 created, 0 updated, 2 already existed.",
+       "data": {"result": {"outcomes": [{"kind": "host", "name": "esx01", "status": "created"}, …],
+                           "removals": [{"kind": "vlun", "name": "vol01 LUN 1 → set:web",
+                                         "command": "removevlun -f vol01 1 set:web"}, …], "error": null}},
+       "created_at": "2026-11-21T09:14:02+00:00"}
+</code></pre>
+<p><strong>Typed events and generated frontend types (ADR 0032).</strong> Every event type and its Pydantic payload model live in one registry in <code>domain/events.py</code> (<code>EVENT_TYPES</code>, <code>EventType</code>, <code>NoData</code>). <code>RunCoordinator.emit</code> checks that the payload matches the event type, so pyright catches wrong or missing fields at every call site, and <code>tests/conftest.py</code> checks every emitted payload during tests. Stored rows stay plain dicts in SQLite so older runs still reopen unchanged, while <code>api/schemas.py</code> (<code>run_event_list</code>) tells OpenAPI the exact payload shape for each <code>event_type</code> on <code>GET /runs/{run_id}/events</code>. Running <code>scripts/api_types.py</code> calls <code>openapi-typescript</code> to generate <code>frontend/generated/api.ts</code>, which the <code>api-types</code> gate step verifies on every run. <code>frontend/src/api.ts</code> aliases those generated types through <code>Wire&lt;T&gt;</code>; only one local form type (<code>CredentialOverride</code>) is hand-written. For OpenAPI documentation, <code>/app/profile</code> and the console routes attach models via <code>responses=</code> only, <code>/init-sheet/upload</code> keeps its runtime <code>response_model=InitSheetUploadResponse</code> alongside a typed <code>responses=</code> model, and <code>/runs/from-sheet</code> uses <code>response_model=RunResponse</code> — never add or change <code>response_model=</code> on those three initialisation routes so their JSON bytes stay identical.</p>
+<table>
+<tr><th style="width:22%">Step / area</th><th>Key events (full registry in <code>domain/events.py</code>)</th></tr>
+<tr><td>Run lifecycle</td><td><code>run.created</code>, <code>run.completed</code>, <code>step.started</code>, <code>step.completed</code>, <code>step.failed</code>, <code>step.stalled</code>, <code>step.crashed</code>, <code>phase.progress</code>, <code>operator.credentials_ready</code>, <code>operator.review_ready</code></td></tr>
+<tr><td>Discovery &amp; array ports</td><td><code>discover.completed</code>; <code>ports.previewed</code> / <code>ports.preview.failed</code>, <code>ports.completed</code></td></tr>
+<tr><td>SAN zoning</td><td><code>zoning.proper</code> or <code>zoning.previewed</code> (the check), <code>zoning.plan</code> (the switches were read), <code>zoning.rendered</code> (command set generated)</td></tr>
+<tr><td>Provision storage</td><td><code>storage.previewed</code> / <code>storage.preview.failed</code>, <code>storage.apply.started</code>, <code>storage.applied</code> / <code>storage.apply.failed</code>, <code>storage.paths.checking</code>, <code>storage.paths.verified</code> / <code>storage.paths.failed</code></td></tr>
+<tr><td>Replication &amp; failover</td><td><code>replication.previewed</code>, <code>replication.link_checked</code>, <code>replication.applied</code>, <code>replication.verified</code>, <code>failover.started</code>, <code>failover.completed</code> (see <code>domain/events.py</code> for exact <code>.started</code> and <code>.failed</code> names)</td></tr>
+<tr><td>Snapshots</td><td><code>snapshots.previewed</code>, <code>snapshots.applied</code>, <code>snapshots.verified</code> (see <code>domain/events.py</code> for exact <code>.started</code> and <code>.failed</code> names)</td></tr>
+<tr><td>Verify, as-built &amp; trust</td><td><code>verify.completed</code> / <code>verify.failed</code>; <code>asbuilt.started</code>, <code>asbuilt.generated</code> / <code>asbuilt.failed</code>; <code>device.trusted</code>, <code>device.trust_failed</code>, <code>device.refused</code>, <code>device.retrusted</code></td></tr>
+</table>
+<div class="box note">
+<strong>Event evolution rule</strong>
+A new field added to an event payload in <code>domain/events.py</code> must have a default, and you never rename a field or event type or change its meaning (make a new event type instead). After any payload or schema change, run <code>.venv/bin/python scripts/api_types.py</code> so <code>frontend/generated/api.ts</code> stays in sync. Messages stay plain English with no ADR, spec or version numbers.
+</div>
+
+<h2 id="writes">18. Changing an array: plan, approve, apply</h2>
+<p class="where">Where this fits: the four gated write paths, and how least privilege holds on every array write.</p>
+<p>Read-only steps hold readers with no write methods. Every outside write goes through one of four gated paths (see <code>docs/design/HLD.md</code> §4):</p>
+<table>
+<tr><th style="width:24%">Write path</th><th>What it changes</th><th>Gate and undo</th></tr>
+<tr><td><strong>GreenLake API</strong><br><code>application/onboarding/steps.py</code></td><td>Subscription, device registration, application and subscription assignment.</td><td>Operator starts the step; reads before every write so reruns are safe. No <code>Approval</code> token or removal set.</td></tr>
+<tr><td><strong>Browser wizards</strong><br><code>adapters/browser/</code></td><td>Array network, proxy and time via the link-local wizard; DSCC form fields only.</td><td>Cloud Connectivity reads the Review page back before submitting (no <code>Approval</code> or removal set). DSCC never submits.</td></tr>
+<tr><td><strong>Array WSAPI v1</strong><br><code>adapters/array/wsapi_writer.py</code></td><td>Hosts, sets, volumes, exports, snapshots, Remote Copy groups and DR failover actions.</td><td>Previewed plan with no conflicts, operator tick, single-use <code>Approval</code>, and durable removal set. Failover is authorised (<code>authorised: true</code> + <code>Approval</code>), not planned, and records HPE recovery commands instead of a removal set.</td></tr>
+<tr><td><strong>Array write-scoped SSH</strong><br><code>adapters/array/rc_cli_client.py</code>,<br><code>adapters/array/snap_cli_client.py</code>,<br><code>adapters/array/port_cli_client.py</code></td><td>RCIP addresses, <code>startrcopy</code> and targets (ADR 0015); one tested <code>createsched -f</code> form for snapshot schedules (ADR 0016); one tested <code>controliscsiport addr ... -vlan &lt;1..4094&gt; -f &lt;n:s:p&gt;</code> form for opt-in iSCSI VLANs (ADR 0017, built pending live run).</td><td>ADR 0025: exact tested forms, built only inside an approved apply, plan-scoped objects only, removal line recorded before the command, read-back after, no prompts.</td></tr>
+</table>
+
+<p>Block provisioning, Remote Copy partnerships, Remote Copy groups and snapshots all follow the same four stages under least privilege (ADR 0031):</p>
+
+<figure>
+<svg viewBox="0 0 1000 190" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Plan, approve, apply, removal set">
+  <defs><marker id="ar7" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto"><path d="M0,0 L9,4.5 L0,9 z" fill="#676767"/></marker></defs>
+  <g class="t-small">
+    <rect class="b" x="20" y="30" width="215" height="110" rx="8"/><text x="127" y="58" text-anchor="middle" class="t-strong" style="font-size:15px">1. Plan (readers only)</text><text x="127" y="82" text-anchor="middle">read the array; mark each object</text><text x="127" y="98" text-anchor="middle">create, exists, update or conflict</text><text x="127" y="122" text-anchor="middle" class="t-weak">held in memory under plan_id</text>
+    <rect class="b-warn" x="265" y="30" width="215" height="110" rx="8"/><text x="372" y="58" text-anchor="middle" class="t-strong" style="font-size:15px">2. Approve</text><text x="372" y="82" text-anchor="middle">engineer ticks confirmation;</text><text x="372" y="98" text-anchor="middle">coordinator issues Approval</text><text x="372" y="122" text-anchor="middle" class="t-weak">single-use, in-memory only</text>
+    <rect class="b" x="510" y="30" width="215" height="110" rx="8"/><text x="617" y="58" text-anchor="middle" class="t-strong" style="font-size:15px">3. Apply + undo first</text><text x="617" y="82" text-anchor="middle">checkpoint undo to SQLite,</text><text x="617" y="98" text-anchor="middle">write, read back, spend Approval</text><text x="617" y="122" text-anchor="middle" class="t-weak">safe to run twice</text>
+    <rect class="b" x="755" y="30" width="225" height="110" rx="8"/><text x="867" y="58" text-anchor="middle" class="t-strong" style="font-size:15px">4. Removal set</text><text x="867" y="82" text-anchor="middle">the exact commands that undo</text><text x="867" y="98" text-anchor="middle">what was created (even on crash)</text><text x="867" y="122" text-anchor="middle" class="t-weak">shown and documented, never run</text>
+  </g>
+  <g class="ln" marker-end="url(#ar7)"><line x1="235" y1="85" x2="263" y2="85"/><line x1="480" y1="85" x2="508" y2="85"/><line x1="725" y1="85" x2="753" y2="85"/></g>
+  <text x="500" y="172" text-anchor="middle" class="t-weak t-small">Re-discover, edit the builder, re-preview or restart between 1 and 2, and the held plan is dropped. The engineer must preview again.</text>
+</svg>
+</figure>
+
+<ol class="steps">
+  <li><strong>Plan (readers only).</strong> <code>build_plan()</code> reads live state through read-only clients (<code>WsapiReader</code>, <code>ArrayCliClient</code>) and marks every object <em>create</em>, <em>exists</em>, <em>update</em> or <em>conflict</em>. Conflicts become blockers. The plan and its frozen inputs are held in memory under a fresh <code>plan_id</code> and emitted as a <code>*.previewed</code> event.</li>
+  <li><strong>Approve and issue <code>Approval</code>.</strong> The screen shows the plan and a confirmation tick box. Apply checks <code>check_approval(approved_plan, plan_id)</code>, pops the held plan, and asks <code>RunCoordinator.issue_approval</code> for a single-use, in-memory <code>Approval</code> (<code>domain/approval.py</code>) that is never copied or saved to disk and is tied to that run, purpose and array side(s). While an approval is unspent, the run stays busy.</li>
+  <li><strong>Apply with least privilege and pre-write undo.</strong> Inside <code>coord.run_approved(approval, fn)</code>, writer factories (<code>make_wsapi_writer</code> in <code>application/runs/writer_clients.py</code>, <code>make_rc_writer</code> in <code>application/replication/clients.py</code>, <code>make_snap_writer</code> in <code>application/snapshots/clients.py</code>) pull credentials only from <code>Approval.creds_for</code>, and every write calls <code>approval.require_live()</code>. Before each write, <code>recorded_write</code> (<code>application/runs/apply_record.py</code>) saves an inspect-first note and the removals recorded so far (including pre-recorded removal lines for scoped SSH commands) into SQLite's <code>apply_in_progress</code> artifact, then drops the note and saves that write's confirmed removal line after read-back. When the worker thread finishes, <code>run_approved</code> marks <code>approval.spent = True</code> in its own <code>finally</code> block.</li>
+  <li><strong>Removal set and crash recovery.</strong> Emitting any terminal apply event closes <code>apply_in_progress</code>. If the process crashes mid-apply, reopening the run (<code>get_run</code>) or starting the app (<code>recover_interrupted_applies</code>) promotes the unclosed record into a failed apply event with its removal set and inspect-first notes intact. Removal commands are shown with a copy button and written into the as-built document; the tool never runs them.</li>
+</ol>
+<p>WSAPI v1 is split into two classes: <code>WsapiReader</code> in <code>adapters/array/wsapi_client.py</code> (reads only, wrapping <code>python-3parclient</code> pinned in <code>pyproject.toml</code>, with <code>connect()</code> acting as the HTTP 503 readiness gate) and <code>WsapiWriter</code> in <code>adapters/array/wsapi_writer.py</code> (mutating calls, each gated by <code>approval.require_live()</code>). The <code>S2-*</code> import-linter rules in <code>pyproject.toml</code> forbid any read-only module from importing a writer or writer factory (with no exceptions), and ruff <code>SLF001</code> stops application code from bypassing a reader through private attributes.</p>
+
+<h2 id="guards">19. Reading without changing, trust and errors</h2>
+<p class="where">Where this fits: every read-only client, transport trust, and how errors flow across layers.</p>
+<table>
+<tr><th style="width:24%">Path</th><th>The guard</th><th>Where</th></tr>
+<tr><td>Array over SSH (reads)</td><td><code>refusal()</code> allows only commands in <code>ALLOWED_COMMANDS</code> (all <code>show*</code> / <code>checkhealth</code> reads), rejects acting flags in <code>_ACTION_OPTIONS</code> (such as <code>showtarget -rescan</code>), and blocks shell and Tcl quoting characters in <code>_FORBIDDEN_CHARS</code>.</td><td><code>adapters/array/cli_client.py</code></td></tr>
+<tr><td>Link diagnostics</td><td><code>run_diagnostic()</code> enforces whole-line regexes in <code>_DIAGNOSTIC_FORMS</code> (bounded <code>checkrclink</code> time and RCIP ping count), called only by <code>application/replication/link_check.py</code>.</td><td><code>adapters/array/cli_client.py</code></td></tr>
+<tr><td>Array over WSAPI v1 &amp; v3</td><td><code>WsapiReader</code> has zero write methods. <code>WsapiV3Client</code> (Unified File) is GET-only plus <code>/api/v3/credentials</code> login and logout.</td><td><code>adapters/array/wsapi_client.py</code>, <code>adapters/array/wsapi_v3_client.py</code></td></tr>
+<tr><td>Brocade switches</td><td>Read-only allowlist (<code>ALLOWED_READ</code>) in <code>BrocadeClient</code>; opt-in Brocade FOS apply via separate <code>BrocadeZoneWriter</code> (5 exact prompt-free forms, ADR 0033).</td><td><code>adapters/fabric/brocade_client.py</code>, <code>adapters/fabric/brocade_writer.py</code></td></tr>
+<tr><td>vCenter, Linux and Windows hosts</td><td>Fixed read-only clients with no write methods.</td><td><code>adapters/vcenter/</code>, <code>adapters/hosts/</code></td></tr>
+<tr><td>Console prompt</td><td>Operator commands pass through the same <code>refusal()</code> allowlist. A write verb gets a refusal sentence and nothing is sent. "Open terminal" launches the engineer's own SSH session instead.</td><td><code>application/runs/console.py</code></td></tr>
+</table>
+
+<h3>Transport trust (ADR 0026)</h3>
+<p>Outbound cloud calls always verify TLS against the OS trust store, <code>certifi</code> and any <code>ALLETRA_CA_BUNDLE</code> (<code>adapters/tls.py</code>). On-site SSH and TLS clients pin host keys and certificates on first contact per run in <code>run_device_pins</code> (<code>adapters/device_trust.py</code>); a changed fingerprint stops before credentials are sent until the operator re-trusts it. Setting <code>ALLETRA_DEVICE_CA_BUNDLE</code> switches WSAPI, vCenter and WinRM over HTTPS to full CA verification (SSH stays on first-contact pins). Only two links remain unchecked (the link-local setup wizard and WinRM without a device CA bundle), each marked <code># TRUST-OFF:</code> and pinned by <code>tests/unit/test_trust_checks_off.py</code>.</p>
+
+<h3>Errors (STANDARD E1–E3)</h3>
+<p>Every device and cloud adapter error subclasses <code>DeviceError</code> in <code>domain/errors.py</code>; application code catches <code>DeviceError</code> or narrower. Silent swallowing (<code>except: pass</code>, <code>except: continue</code>, <code>suppress(Exception)</code>) is forbidden by ruff and <code>scripts/fitness.py</code>. Broad <code>except Exception</code> is allowed only at the coordinator step boundary (<code>application/runs/coordinator.py</code>), the API's error mapping (<code>api/app.py</code>), and a handful of named contract functions listed in <code>quality/ceilings.toml</code> (including <code>_run_dr_call</code>, <code>_run_preflight_probe</code>, <code>greenlake_check</code> and <code>GreenLakeProvisioningService.provision</code>). Unreadable devices always report <em>unknown</em> or <em>failed</em>, never an empty list that reads as "none".</p>
+
+<h2 id="parts">20. The parts of the backend</h2>
+<p class="where">Where this fits: the boxes inside the tool in section 1, each mapped to a folder under <code>application/</code>.</p>
+
+<h3>Onboarding: getting the array into GreenLake</h3>
+<p><code>application/onboarding/steps.py</code> drives three steps in order. The engineer stays in the loop: Cloud Connectivity checks the Review page back before submitting, and DSCC stops where the array password is needed.</p>
+<table>
+<tr><th style="width:22%">Step</th><th>What happens</th><th>Code</th></tr>
+<tr><td>GreenLake registration</td><td>REST calls to GreenLake: read service catalog and inventory, add the customer's subscription, register the array by serial number, assign application and region (PATCH 1), apply the subscription (PATCH 2), check the result. Writes return 202 + <code>Location</code> and poll to terminal status. Requests are rate-limited per endpoint family.</td><td><code>onboarding/greenlake_provision.py</code>, <code>adapters/greenlake/</code></td></tr>
+<tr><td>Cloud Connectivity</td><td>The array's setup wizard answers on a link-local address — IPv4 <code>https://169.254.x.x/cloudinit</code> or bracketed IPv6 <code>https://[fe80::…]/cloudinit</code> (validated in <code>domain/cloudinit_url.py</code>). Playwright fills Network, Proxy and Time, reads the Review page back (refilling once on mismatch), and submits only if the values match. Selectors live in <code>adapters/browser/locators.py</code> by role, label or visible text.</td><td><code>adapters/browser/cloudinit_wizard.py</code>, <code>domain/cloudinit_url.py</code></td></tr>
+<tr><td>DSCC setup</td><td>DSCC needs the engineer's own HPE sign-in, so the tool never handles DSCC passwords or MFA. It attaches over CDP to the engineer's signed-in Chrome on <code>localhost:9222</code>, fills <em>Set Up System</em>, and stops at Review for the engineer to enter the array credential and submit.</td><td><code>adapters/browser/dscc_setup.py</code>, <code>adapters/browser/debug_browser.py</code></td></tr>
+</table>
+<p>Before any of this, the Prerequisites screen runs checks in <code>platform/prereqs.py</code>, <code>platform/proxy.py</code>, <code>adapters/tls.py</code>, <code>adapters/system/clock.py</code> and <code>adapters/system/net_probe.py</code>: GreenLake reachability, effective proxy, TLS trust, and jump-box clock skew (sync requires Administrator).</p>
+
+<h3>Discovery, array ports, zoning and provisioning</h3>
+<p>Three services share <code>application/provisioning/steps.py</code>: <code>DiscoveryZoningSteps</code> (read-only), <code>ArrayPortsSteps</code> (read-only plans and command sets), and <code>ProvisioningSteps</code> (approved block writes and path verification). Provisioning plans from what discovery found rather than re-probing hosts.</p>
+<table>
+<tr><th style="width:22%">Step</th><th>What happens</th><th>Code</th></tr>
+<tr><td>Discovery</td><td>Reads the array over SSH (ports, WWPNs, IQNs, <code>showhost -d</code>, one <code>showportdev fcfabric</code> per fabric) and Unified File over GET-only WSAPI v3 (<code>application/unified_file/read.py</code>). vCenter adds ESXi hosts and adapters; non-vCenter sheet hosts are read directly (Linux over SSH, Windows over WinRM). Saves a <code>DiscoveryReport</code> artifact with the run.</td><td><code>provisioning/discovery.py</code>, <code>provisioning/hosts.py</code>, <code>unified_file/read.py</code>, <code>adapters/vcenter/</code>, <code>adapters/hosts/</code></td></tr>
+<tr><td>Array ports</td><td>Reads the array and plans VLAN-tagged iSCSI addresses and migration peer ports, emitting copy-paste CLI command sets and removal sets. Never takes a port offline automatically (write clients deferred per ADR 0017 and ADR 0018).</td><td><code>provisioning/iscsi_network.py</code>, <code>provisioning/peer_ports.py</code></td></tr>
+<tr><td>Zoning check</td><td>Computed from the discovery report with no device read: which FC hosts are logged in on both fabrics (or iSCSI hosts logged in)? Those become the per-host export gate (ADR 0012).</td><td><code>provisioning/zoning.py</code></td></tr>
+<tr><td>Zoning plan &amp; opt-in apply</td><td>Reads both Brocade switches (read-only) and builds single-initiator-single-target zones for the pairs the engineer ticks (plus peer zones if planned), checking alias and zone name clashes. Emits a copy-paste Brocade command set with <code>cfgenable</code> shown separately (default), plus an opt-in, approval-gated Brocade switch apply path (ADR 0033).</td><td><code>provisioning/zoning_plan.py</code>, <code>provisioning/zoning_apply.py</code>, <code>adapters/fabric/brocade_client.py</code>, <code>adapters/fabric/brocade_writer.py</code></td></tr>
+<tr><td>Provision storage</td><td>Hosts, host sets, volumes, volume sets and exports via plan, approve, apply (section 18). Planning lives in <code>storage_provision.py</code> (readers only); approved writes live in <code>apply.py</code> (<code>WsapiWriter</code>). Builder edits withdraw any held plan.</td><td><code>provisioning/storage_provision.py</code>, <code>provisioning/apply.py</code></td></tr>
+<tr><td>Path check</td><td>Reads back active exports from the array (<code>showvlun -a</code>) and ESXi LUN paths from vCenter. Report-only; never blocks the run.</td><td><code>provisioning/path_verify.py</code></td></tr>
+</table>
+
+<h3>Replication, failover test and snapshots</h3>
+<p>Remote Copy spans three layers: RCIP network ports, the partnership between two arrays (targets and links), and Remote Copy groups. The tool reads all three, sets up RCIP ports and partnerships over <code>ArrayRcCliClient</code> (ADR 0015), uses existing RCFC partnerships (ADR 0024 part A), and configures groups and failover over <code>WsapiWriter</code>.</p>
+<table>
+<tr><th style="width:28%">Module</th><th>What it does</th></tr>
+<tr><td><code>replication/read.py</code></td><td>Reads one array's Remote Copy state over SSH into a <code>ReplicationArrayView</code>. Parsers are pinned to lab captures in <code>tests/fixtures/rc_pair/</code>.</td></tr>
+<tr><td><code>replication/plan_check.py</code>, <code>replication/plan.py</code></td><td><code>plan_check.py</code> resolves the partnership and blocking findings (links down, missing peer CPG, unsupported OS sync pair, volume already in a group); <code>plan.py</code> builds the exists / create / conflict actions.</td></tr>
+<tr><td><code>replication/partnership.py</code>, <code>replication/partnership_apply.py</code></td><td>Plans and applies RCIP port addresses, <code>startrcopy</code> and Remote Copy targets over <code>ArrayRcCliClient</code> (ADR 0025), recording each removal line before sending the command.</td></tr>
+<tr><td><code>replication/link_check.py</code></td><td>Runs bounded <code>checkrclink</code> (and RCIP ping fallback when no latency number is returned) via <code>run_diagnostic()</code>. Flags latency above the mode's limit before apply.</td></tr>
+<tr><td><code>replication/apply.py</code>, <code>replication/verify.py</code></td><td><code>apply.py</code> creates groups, sets sync period and policies (in separate PUTs), adds volumes and starts groups via <code>WsapiWriter</code>, returning A and B removal sets. <code>verify.py</code> reads both arrays back read-only.</td></tr>
+<tr><td><code>replication/failover.py</code></td><td>Planned failover test (<code>authorised: true</code> + <code>Approval</code>): stop, failover, observe peer, recover, wait for sync, restore via WSAPI DR actions, checkpointing before each DR send. Always returns a <code>FailoverRecord</code> (never raises on device errors) with HPE recovery commands if a leg fails.</td></tr>
+<tr><td><code>snapshots/</code> (<code>read.py</code>, <code>plan.py</code>, <code>apply.py</code>, <code>verify.py</code>, <code>steps.py</code>, <code>clients.py</code>)</td><td>Plans, applies and verifies snapshots (via <code>WsapiWriter</code>) and snapshot schedules (via <code>ArraySnapCliClient</code>, one tested <code>createsched -f</code> form, ADR 0016 / ADR 0025). Picked in Custom mode.</td></tr>
+</table>
+
+<h3>Verify and the as-built document</h3>
+<p><code>DocumentSteps</code> (<code>application/documents/steps.py</code>) runs the two read-only steps at the end of every mode. Both read live device state through readers only and never change the run's status.</p>
+<ul>
+  <li><strong>Verify configuration</strong> (<code>documents/verification.py</code>) compares running array configuration (system name, management IP, netmask, gateway, DNS, NTP, time zone, iSCSI VLANs, peer ports, Unified File read) against the workbook, and adds <code>checkhealth -svc -detail</code> issues and hardware inventory.</li>
+  <li><strong>As-built document</strong> (<code>documents/compose.py</code>, <code>collect.py</code>, <code>snapshot.py</code>, <code>chapters/</code>, <code>asbuilt_parse.py</code>, <code>asbuilt_docx.py</code>, <code>asbuilt_replication.py</code>, <code>asbuilt_snapshots.py</code>, <code>handover.py</code>) reads live array and SAN switch state (and peer array state when replicating) once into a frozen <code>AsBuiltSnapshot</code> and renders per-stage documents plus the Full document from HPE's Word template with <code>python-docx</code>: configuration, inventory, status at handover (new alerts and capacity in use, read-only), SAN fabric, SAN zoning, storage provisioning, array ports, snapshots, replication, failover test, and the Full change record. Saved as run artifacts (<code>asbuilt_snapshot</code>, <code>asbuilt_docx</code>, <code>asbuilt_docx.&lt;kind&gt;</code>) and served by <code>GET /runs/{id}/asbuilt/download</code> and <code>GET /runs/{id}/asbuilt/{kind}/download</code>.</li>
+</ul>
+
+<h3>Platform</h3>
+<p><code>application/platform/</code> holds the shared intake and jump-box logic: <code>init_sheet.py</code> (workbook layout, template builder, composer and core/port parsers), <code>init_sheet_tabs.py</code> (pure dict-to-domain parsers for Replication, Snapshots and Migration), <code>intake.py</code> (CSV intake for CLI), <code>configuring.py</code> (in-place <code>.env</code> updates that never wipe a secret with a blank field), <code>proxy.py</code> (override &rarr; env &rarr; Windows system proxy, bypassing on-site addresses), <code>prereqs.py</code> (region firewall lists and connectivity checks), and <code>clients.py</code> (delegating OS/network calls to <code>adapters/system/</code>).</p>
+
+<h2 id="frontend">21. The frontend, in brief</h2>
+<p class="where">Where this fits: the browser box in section 2.</p>
+<p>The screens are React with Grommet and HPE's theme, in <code>frontend/src/</code>. <code>App.tsx</code> and <code>ui/AppChrome.tsx</code> render the wizard from <code>/app/profile</code> (<code>modes.ts</code>): the three Prepare screens (Prerequisites, Initialisation sheet, Mode), the enabled step screens in registry order, and the Finish screen. <code>steps/</code> has one file per step; ESLint forbids step pages from importing each other (STANDARD F2). Shared blocks live in <code>ui/</code>: <code>StepShell.tsx</code>, <code>ConsolePane.tsx</code>, <code>TrustedDevices.tsx</code>, <code>RemovalSets.tsx</code>, <code>RunPages.tsx</code> and <code>useStepState.ts</code>.</p>
+<p>Only two files talk to the backend (enforced by ESLint, STANDARD F1): <code>frontend/src/api.ts</code> (HTTP via <code>fetch</code>) and <code>frontend/src/useRunEvents.ts</code> (SSE via <code>EventSource</code>). Every wire type in <code>api.ts</code> is an alias of the generated OpenAPI schema in <code>frontend/generated/api.ts</code> (only <code>CredentialOverride</code> is hand-written). There is no second state store, so what you see is always what the backend recorded.</p>
+<p>Rules for screen work: edit <code>frontend/src/</code> only (never hand-edit <code>frontend/generated/api.ts</code> and never commit <code>frontend/dist/</code>), keep zero <code>any</code> and zero <code>as unknown as</code>, and follow <code>docs/UX-GUIDELINES.md</code> (one heading per page, plain language, confirmation tick before writes, screenshots at 1366 x 768 in the pull request).</p>
+
+<h2 id="data">22. Where data lives</h2>
+<div class="grid2">
+<div>
+<h3>The local database</h3>
+<p>SQLite in WAL mode, managed by <code>adapters/persistence/sqlite.py</code> with ordered schema migrations (<code>MIGRATIONS</code> indexed by <code>PRAGMA user_version</code>). On a packaged install, one database lives per Windows user under <code>%LOCALAPPDATA%\AlletraOnboard\</code>, so upgrading keeps earlier runs. Secret fields in <code>work_items</code>, <code>provisioning_intents</code> and <code>pending_sheets</code> are Fernet-encrypted at rest by <code>adapters/persistence/secrets.py</code> (<code>SecretBox</code>) using <code>secrets.key</code> beside <code>state.db</code> (ADR 0027).</p>
+<table>
+<tr><th>Table</th><th>Holds</th></tr>
+<tr><td><code>runs</code></td><td>the run records</td></tr>
+<tr><td><code>run_events</code></td><td>every event, in order (unvalidated dicts on read for older runs)</td></tr>
+<tr><td><code>work_items</code></td><td>the parsed Initialisation tab, per run (secrets sealed)</td></tr>
+<tr><td><code>provisioning_intents</code></td><td>the parsed storage, ports, snapshots and replication tabs (secrets sealed)</td></tr>
+<tr><td><code>pending_sheets</code></td><td>uploaded sheets waiting for a mode, by single-use token (purged after <code>PENDING_SHEET_TTL</code>)</td></tr>
+<tr><td><code>run_artifacts</code></td><td>larger results by kind: discovery report, export gate, as-built file, <code>apply_in_progress</code> (exempt from <code>ARTIFACT_RETENTION_RUNS</code> pruning)</td></tr>
+<tr><td><code>run_commands</code></td><td>the Console: every redacted device/cloud command and its output</td></tr>
+<tr><td><code>run_device_pins</code></td><td>per-run SSH host key and TLS certificate pins (ADR 0026)</td></tr>
+</table>
+<p>The application never imports SQLite directly. It uses the <code>RunStore</code> interface from <code>domain/ports.py</code>, and tests hand it a temporary database.</p>
+<h3>Looking inside a run</h3>
+<p>On your laptop the database is <code>.alletra_onboard/state.db</code> in the app folder, and screenshots and documents go to <code>.alletra_onboard/artifacts/</code>. On a packaged install (the zip or the .exe) both are under <code>%LOCALAPPDATA%\AlletraOnboard\</code>; <code>STATE_DATABASE_PATH</code> and <code>ARTIFACT_DIR</code> override them. Records are JSON in a <code>payload</code> column, so <code>sqlite3</code> and its <code>json_extract</code> are enough:</p>
+<pre><code># the runs, newest first
+sqlite3 .alletra_onboard/state.db "select run_id, serial_number, status, current_phase, updated_at
+  from runs order by updated_at desc limit 5;"
+
+# the last ten events of one run
+sqlite3 .alletra_onboard/state.db "select created_at, phase, event_type, json_extract(payload,'$.message')
+  from run_events where run_id='a9d2…' order by created_at desc limit 10;"
+
+# what a run sent to devices, and whether each command was a write
+sqlite3 .alletra_onboard/state.db "select json_extract(payload,'$.at'), json_extract(payload,'$.target'),
+  json_extract(payload,'$.command'), json_extract(payload,'$.write')
+  from run_commands where run_id='a9d2…' order by seq;"</code></pre>
+<p>A run stuck in <code>running</code> with no newer event is the thing to look for after a crash; it should not happen, and it is worth an issue with the last few events pasted in. Deleting the database file (and <code>secrets.key</code>) is the reset: the app recreates them empty on the next start.</p>
+</div>
+<div>
+<h3>Settings and secrets</h3>
+<ul>
+  <li><code>config.py</code> loads settings from the environment and the app folder's <code>.env</code>. The coordinator re-reads them at every step, so credentials or proxy settings saved on the Prerequisites screen apply without a restart.</li>
+  <li>One array credential per run (ADR 0013). <code>coordinator.array_credential()</code> takes it from the sheet: the Provisioning tab's array admin if there is one, else the DSCC system credential. Every step uses that one. The screen only learns whether a credential is present and where it came from.</li>
+  <li>One array address per run. The Initialisation tab's management address, or else the Provisioning tab's array host. The parser refuses a sheet where the two disagree.</li>
+  <li>Passwords are <code>SecretStr</code> values, encrypted at rest in SQLite via <code>secrets.key</code>, and blanked out of logs and console output by <code>domain/policies.py</code> (<code>redact()</code>).</li>
+</ul>
+<p>The <code>.env</code> keys you will meet, each the upper-case name of a field in <code>config.py</code>:</p>
+<table>
+<tr><th>Key</th><th>What it is</th></tr>
+<tr><td><code>ALLETRA_PROFILE</code></td><td><code>full</code> or <code>init-only</code> (baked into the Initialization accelerator build)</td></tr>
+<tr><td><code>GL_CLIENT_ID</code>, <code>GL_CLIENT_SECRET</code>, <code>GL_MEMBER_WORKSPACE_ID</code></td><td>GreenLake API credentials and optional MSP member workspace</td></tr>
+<tr><td><code>GL_TOKEN_URL</code>, <code>GL_BASE_URL</code></td><td>GreenLake sign-in and API addresses; defaults are right for production</td></tr>
+<tr><td><code>ALLETRA_PROXY</code></td><td>proxy override for GreenLake traffic (<code>direct://</code> forces no proxy); on-site addresses always bypass it</td></tr>
+<tr><td><code>ALLETRA_DEVICE_CA_BUNDLE</code></td><td>optional PEM CA bundle replacing first-contact trust for WSAPI, vCenter and WinRM over HTTPS (ADR 0026); separate from <code>ALLETRA_CA_BUNDLE</code> for cloud TLS</td></tr>
+<tr><td><code>BROWSER_CDP_URL</code>, <code>BROWSER_HEADLESS</code>, <code>BROWSER_PROXY</code>, <code>BROWSER_PROXY_BYPASS</code></td><td>signed-in Chrome CDP address (<code>http://localhost:9222</code>), wizard browser visibility and proxy bypass list</td></tr>
+<tr><td><code>STATE_DATABASE_PATH</code>, <code>ARTIFACT_DIR</code></td><td>where runs and files live, if not the defaults</td></tr>
+<tr><td><code>API_HOST</code>, <code>API_PORT</code></td><td><code>127.0.0.1</code> and <code>8765</code>; the app only ever listens on localhost</td></tr>
+<tr><td><code>LAB_ARRAY_PW</code>, <code>LAB_DEFAULT_PW</code></td><td>lab passwords on jump boxes, scanned by <code>check.py</code>; never on a customer machine</td></tr>
+</table>
+</div>
+</div>
+
+<h2 id="api">23. The API</h2>
+<p><code>api/app.py</code> (<code>create_app</code>) wires <code>OnboardingService</code>, exposes <code>/health</code> and <code>/app/profile</code>, mounts the static UI, and delegates every other route to per-area routers under <code>api/routes/</code> (shared helpers in <code>api/routes/common.py</code>; request, response and OpenAPI documentation models in <code>api/schemas.py</code>). Routes validate input, call the service, and map errors cleanly (404 missing, 409 busy/precondition/unreadable secrets, 410 expired sheet token, 422 parse/validation error).</p>
+<table>
+<tr><th style="width:24%">Router module</th><th>Routes</th></tr>
+<tr><td><code>api/app.py</code></td><td><code>GET /health</code>, <code>GET /app/profile</code> (served step registry, modes, capabilities; documentation model via <code>responses=</code> only)</td></tr>
+<tr><td><code>api/routes/prereqs.py</code></td><td><code>GET|POST /config</code>, <code>POST /config/check</code>, <code>GET /prereqs/firewall</code>, <code>GET /prereqs/firewall.txt</code>, <code>GET /prereqs/connectivity</code>, <code>GET|POST /prereqs/proxy</code></td></tr>
+<tr><td><code>api/routes/sheets.py</code></td><td><code>GET /work-items/template</code>, <code>POST /work-items/parse</code>, <code>GET /init-sheet/template</code>, <code>POST /init-sheet/compose</code>, <code>POST /init-sheet/upload</code> (returns hold token; documentation model via <code>responses=</code>)</td></tr>
+<tr><td><code>api/routes/runs.py</code></td><td><code>POST /runs</code>, <code>POST /runs/from-sheet</code>, <code>GET /runs</code>, <code>GET /runs/{id}</code></td></tr>
+<tr><td><code>api/routes/onboarding.py</code></td><td><code>POST /runs/{id}/provision</code> (GreenLake device registration, not storage provisioning), <code>/cloudinit</code>, <code>/dscc</code></td></tr>
+<tr><td><code>api/routes/discovery.py</code></td><td><code>POST /runs/{id}/discover</code>, <code>GET /runs/{id}/ports</code>, <code>POST /runs/{id}/ports/preview</code>, <code>POST /runs/{id}/ports/iscsi/apply</code></td></tr>
+<tr><td><code>api/routes/zoning.py</code></td><td><code>POST /runs/{id}/zoning/preview</code>, <code>POST /runs/{id}/zoning/plan</code>, <code>POST /zoning/render</code></td></tr>
+<tr><td><code>api/routes/provisioning.py</code></td><td><code>GET /runs/{id}/storage/preflight</code>, <code>/storage/objects</code>, <code>POST /storage/builder</code>, <code>/storage/preview</code>, <code>/storage/apply</code>, <code>/storage/verify-paths</code></td></tr>
+<tr><td><code>api/routes/replication.py</code></td><td><code>POST /runs/{id}/replication/preview</code>, <code>/link-check</code>, <code>/apply</code>, <code>/verify</code>, <code>/failover-test</code></td></tr>
+<tr><td><code>api/routes/snapshots.py</code></td><td><code>GET /runs/{id}/snapshots</code>, <code>POST /runs/{id}/snapshots/preview</code>, <code>/apply</code>, <code>/verify</code></td></tr>
+<tr><td><code>api/routes/documents.py</code></td><td><code>POST /runs/{id}/verify</code>, <code>POST /runs/{id}/asbuilt</code>, <code>GET /runs/{id}/asbuilt/download</code>, <code>POST /runs/{id}/complete</code></td></tr>
+<tr><td><code>api/routes/trust.py</code></td><td><code>GET /runs/{id}/trust</code>, <code>POST /runs/{id}/trust/retrust</code></td></tr>
+<tr><td><code>api/routes/events.py</code>, <code>api/routes/console.py</code></td><td><code>GET /runs/{id}/events</code>, <code>GET /runs/{id}/stream</code>; <code>GET /runs/{id}/console/log</code>, <code>/console/targets</code>, <code>POST /runs/{id}/console</code>, <code>/console/terminal</code>, <code>GET /runs/{id}/console/stream</code></td></tr>
+<tr><td><code>api/routes/system.py</code></td><td><code>POST /browser/launch</code>, <code>POST /tools/discovery/launch</code>, <code>GET /system/clock</code>, <code>POST /system/clock/sync</code>, <code>POST /preflight</code></td></tr>
+</table>
+<p>In production the backend also serves the built screens from <code>frontend/dist</code> at <code>/</code>. In development the Vite server on port 5173 calls the API on 8765, which allows it through CORS.</p>
+
+<h2 id="tests">24. Tests</h2>
+<p>The backend unit and contract test suite and the frontend vitest unit tests run in seconds with no lab, no network and no array. Three mechanisms make that possible:</p>
+<p><strong>Test guards (<code>tests/conftest.py</code>).</strong> Autouse fixtures enforce STANDARD X1 and T4 across pytest: <code>_no_network</code> blocks non-loopback sockets and DNS lookups, <code>_run_in_a_scratch_folder</code> isolates working directories, <code>_isolate_settings_from_dotenv</code> blocks local <code>.env</code> leakage, and <code>_validate_emitted_events</code> validates every emitted event against <code>domain/events.py</code>.</p>
+<p><strong>Injectable factories.</strong> Every function that touches a device takes its client factory as an argument with a real default (readers such as <code>make_array_cli</code>, <code>make_wsapi</code>, <code>make_vcenter</code>, and approval-gated writers such as <code>make_wsapi_writer</code>, <code>make_rc_writer</code>, <code>make_snap_writer</code>). Step services accept <code>provision_factory</code>, <code>cloudinit_factory</code>, <code>dscc_factory</code> and <code>verify_fn</code>. Tests pass fakes — including fake devices that fail mid-apply to verify pre-write undo persistence.</p>
+<p><strong>Real output as fixtures.</strong> Parsers are pinned to scrubbed command output under <code>tests/fixtures/</code> (<code>rack13_fabric</code>, <code>rack13_wsapi</code>, <code>rc_pair</code>, and others), captured on the lab with passwords and real emails scrubbed (use <code>lab-user@example.com</code>). When you need a new parser, capture real output on the lab first, save it under <code>tests/fixtures/</code>, and pin the test to that file.</p>
+<div class="box stop">
+<strong>The rule that follows</strong>
+A test never calls GreenLake, an array, vCenter or a switch. If something needs the network, it is a lab script in <code>lab/</code>, run from the jump box, with its validation record attached to the pull request.
+</div>
+<p>Running targeted checks from the app folder:</p>
+<pre><code>.venv/bin/python -m pytest -q                                   # full Python test suite
+.venv/bin/python -m pytest -q tests/unit/test_workflow.py       # one file
+.venv/bin/python -m pytest -q -k "zoning and not plan"          # by name
+.venv/bin/python -m pytest -q -x --lf                           # stop at first failure; only last failed
+.venv/bin/python scripts/check.py --quick                       # all static, type, lint and frontend checks
+cd frontend && npm run typecheck && npm run lint && npm test    # frontend checks alone</code></pre>
+<p>Test files mirror what they cover: <code>test_workflow.py</code> for the registry, <code>test_storage_services.py</code> for step services with fake factories, <code>test_api.py</code> for routes through FastAPI's test client, <code>test_init_sheet.py</code> for workbook round trips, <code>test_cli_allowlist.py</code> for SSH guards, <code>test_trust_checks_off.py</code> for unchecked links, and per-area files for replication and snapshots.</p>
+
+<h2 id="howto">25. How to make common changes</h2>
+<p class="where">Where this fits: the recipes behind sections 14 to 24. Each is a checklist of files, in the order you will touch them.</p>
+
+<h3>Add a step</h3>
+<ol class="steps">
+  <li><code>domain/models.py</code>: add a <code>WorkflowPhase</code> value for it.</li>
+  <li><code>domain/workflow.py</code>: add a <code>StepDef(key, label, phase, kind, lab_script, no_lab_script)</code> to <code>STEP_REGISTRY</code> at the position it runs (naming its lab script or why there is none, STANDARD X4), and add the key to each preset in <code>_MODE_STEPS</code> that should include it. Extend <code>tests/unit/test_workflow.py</code>.</li>
+  <li>The work itself: plain functions under <code>application/&lt;context&gt;/</code> taking models and injectable client factories (readers for read/plan; <code>Approval</code>-gated writers only inside an apply module). Raise/catch <code>DeviceError</code> subclasses from <code>domain/errors.py</code>; no <code>coordinator</code> or HTTP in here.</li>
+  <li><code>domain/events.py</code>: register every new event type (<code>_event</code> / <code>_plain</code>) with its Pydantic payload model.</li>
+  <li>The step service: <code>start_x()</code> and <code>async _run_x()</code> in <code>application/&lt;context&gt;/steps.py</code>, in the shape shown in section 16 (using typed <code>events.*</code> constants and, for writes, <code>issue_approval</code> + <code>run_approved</code>).</li>
+  <li><code>application/service.py</code>: one delegating method.</li>
+  <li><code>api/routes/</code> (and <code>api/schemas.py</code>): add the route to the matching area router (or register a new router in <code>api/app.py</code>). Then run <code>.venv/bin/python scripts/api_types.py</code> to update <code>frontend/generated/api.ts</code>.</li>
+  <li>The screen: <code>frontend/src/steps/&lt;Name&gt;Step.tsx</code> reading events through <code>useStepState</code>; wire it in <code>frontend/src/App.tsx</code> and add the API call and generated type alias in <code>frontend/src/api.ts</code>. The rail picks the step up from <code>/app/profile</code> on its own.</li>
+  <li>Tests and docs: service tests with fake factories, route tests, <code>scripts/check.py</code>, <code>docs/SCOPE.md</code>, a spec in <code>docs/specs/</code> if new behaviour, and a lab script in <code>lab/</code> if it touches hardware.</li>
+</ol>
+
+<h3>Add a field to the spreadsheet</h3>
+<ol class="steps">
+  <li><code>application/platform/init_sheet.py</code>: add the tuple to <code>SECTIONS</code>, <code>PROVISIONING_SECTIONS</code> or the matching <code>*_COLUMNS</code> list. Never rename an existing label; engineers have filled workbooks with it.</li>
+  <li>Add the field to its domain model (<code>domain/models.py</code>, <code>domain/provisioning.py</code>, <code>domain/replication.py</code>, <code>domain/snapshots.py</code>, <code>domain/network.py</code>, <code>domain/peer_ports.py</code> or <code>domain/migration.py</code>) and map it in <code>init_sheet.py</code> (or <code>application/platform/init_sheet_tabs.py</code> for Replication, Snapshots and Migration).</li>
+  <li>If required only for certain modes, teach <code>required_keys_for()</code>; <code>build_template_bytes()</code> reads the same definitions so the blank template and upload parser stay in sync.</li>
+  <li><code>tests/unit/test_init_sheet.py</code>: add a round-trip test and a missing-field case. If the upload summary schema changed, run <code>scripts/api_types.py</code> (without changing <code>response_model=</code> on <code>/init-sheet/upload</code>).</li>
+  <li>Document the field in the app folder's <code>README.md</code>.</li>
+</ol>
+
+<h3>Add a parser for a device command</h3>
+<ol class="steps">
+  <li>Capture real output on the lab first and scrub passwords, customer names and real email addresses (use <code>lab-user@example.com</code>).</li>
+  <li>Save it under <code>tests/fixtures/&lt;set&gt;/</code> with a short README.md naming the system and date.</li>
+  <li>Write the test first, pinned to that fixture file, asserting concrete values from the capture.</li>
+  <li>Place the pure <code>parse_x(text) -&gt; Model</code> function per ADR 0029: in <code>domain/array_parse.py</code> if more than one context uses it (reusing <code>NSP</code>, <code>nsp_parts</code>, <code>blank_unset</code>, <code>table_lines</code>, <code>answered_error</code>); in the single context's <code>read.py</code> if only one context uses it; or inside the adapter if only that adapter uses it.</li>
+  <li>Only then wire the command in (checking the SSH allowlist if over SSH).</li>
+</ol>
+
+<h3>Allow a new SSH command</h3>
+<ol class="steps">
+  <li>It must be a read. If it changes an array or switch, stop: array writes use <code>WsapiWriter</code> or a dedicated write-scoped SSH client argued in its own ADR under ADR 0025 (today <code>ArrayRcCliClient</code>, <code>ArraySnapCliClient</code>, <code>ArrayPortCliClient</code>, and opt-in Brocade FOS <code>BrocadeZoneWriter</code> under ADR 0033).</li>
+  <li>Array reads: add the base command to <code>ALLOWED_COMMANDS</code> in <code>adapters/array/cli_client.py</code> (keeping acting options in <code>_ACTION_OPTIONS</code> blocked). Switch reads: <code>ALLOWED_READ</code> in <code>adapters/fabric/brocade_client.py</code>.</li>
+  <li>Add tests in <code>tests/unit/test_cli_allowlist.py</code> (and <code>tests/unit/test_asbuilt_provisioned.py</code> where relevant) proving the read is allowed and write verbs / metacharacters remain refused.</li>
+  <li>State the allowlist addition plainly in the pull request checklist; the owner must agree to every allowlist change.</li>
+</ol>
+
+<h3>Add a route that only reads</h3>
+<ol class="steps">
+  <li>Add the <code>GET</code> route in the matching router under <code>api/routes/</code> (not directly in <code>api/app.py</code>) with a response model in <code>api/schemas.py</code> (or a domain model). If it reads a device, run the read with <code>asyncio.to_thread</code> inside <code>with service.coordinator.recording(run_id):</code> so commands show in the Console.</li>
+  <li>Run <code>.venv/bin/python scripts/api_types.py</code> to regenerate <code>frontend/generated/api.ts</code>.</li>
+  <li>Add a test in <code>tests/unit/test_api.py</code>, wire the call in <code>frontend/src/api.ts</code>, and update section 23 of this page if you added a new route group.</li>
+</ol>
+
+<h3>Add a setting</h3>
+<ol class="steps">
+  <li><code>config.py</code>: add a field on <code>Settings</code> with a safe default (never give a secret a default). Its upper-case name is the environment variable and <code>.env</code> key.</li>
+  <li>Read it through <code>coord.current_settings()</code> inside steps so Prerequisites edits take effect without a restart.</li>
+  <li>If engineers edit it on screen: update <code>application/platform/configuring.py</code>, <code>api/routes/prereqs.py</code>, <code>api/schemas.py</code>, run <code>scripts/api_types.py</code>, and update the Prerequisites screen.</li>
+  <li>Document it in section 22 of this page and in the app folder's <code>README.md</code>.</li>
+</ol>
+
+<h3>Change a screen</h3>
+<ol class="steps">
+  <li>Edit under <code>frontend/src/</code> only. Put step screens in <code>steps/</code> (never importing another step) and shared blocks in <code>ui/</code>. Keep <code>fetch</code> in <code>api.ts</code> and <code>EventSource</code> in <code>useRunEvents.ts</code>.</li>
+  <li>Run <code>onboard api</code> and <code>npm run dev</code> side by side for instant reload. Follow <code>docs/UX-GUIDELINES.md</code>: one heading per page, plain language, confirmation tick before any array write.</li>
+  <li>Run <code>npm run typecheck</code>, <code>npm run lint</code>, <code>npm test</code>, then <code>scripts/check.py</code>. Attach screenshots at 1366 x 768 in the pull request. Never commit <code>frontend/dist</code>.</li>
+</ol>
+
+<h3>Change what a step produces</h3>
+<ol class="steps">
+  <li>Update the domain result model and its payload model in <code>domain/events.py</code>. Give new fields defaults; never rename an existing field or event type (ADR 0032), because stored runs in SQLite keep older payloads.</li>
+  <li>Run <code>.venv/bin/python scripts/api_types.py</code> to regenerate <code>frontend/generated/api.ts</code>, then update <code>frontend/src/api.ts</code> (if adding a new type alias) and the step component in <code>frontend/src/steps/</code>.</li>
+  <li>If the as-built shows it, update the matching module under <code>application/documents/</code>.</li>
+  <li>Update the fixture-pinned tests and run <code>scripts/check.py</code>.</li>
+</ol>
+</section>
+
+<!-- ============================================================ WHEN YOU ARE STUCK -->
+<section class="part">
+<div class="label">When you are stuck</div>
+<h2 id="stuck">26. Problems and fixes</h2>
+<table>
+<tr><th style="width:34%">What you see</th><th>What is going on, and what to do</th></tr>
+<tr><td>Git ignores my new file. <code>git add</code> says nothing, or <code>check.py</code> lists it under <code>ignored</code>.</td><td>The root <code>.gitignore</code> ignores whole file types everywhere (<code>*.json</code>, <code>*.txt</code>, <code>*.csv</code>, <code>*.yaml</code>, <code>*.html</code>, <code>*.docx</code>, …) because lab dumps once leaked passwords. If your file is clean, add an exception for its folder in the same pull request, the way <code>tests/fixtures/</code> has one. The file explains this at the top.</td></tr>
+<tr><td><code>frontend/dist</code> shows as changed after I built the frontend, and the hook or <code>check.py</code> refuses.</td><td>Expected. You never commit it. Run <code>git checkout -- Provisioning_Automation/alletra_onboard/frontend/dist</code>. For lab runs the push script builds it for you; after merge the owner's script rebuilds it.</td></tr>
+<tr><td><code>check.py</code> fails on <code>api-types</code>.</td><td><code>frontend/generated/api.ts</code> is out of sync with FastAPI's OpenAPI schema. Run <code>.venv/bin/python scripts/api_types.py</code> and commit the generated file. If it still differs, verify your <code>fastapi</code> and <code>pydantic</code> match the exact pins in <code>pyproject.toml</code>'s <code>dev</code> extra.</td></tr>
+<tr><td><code>check.py</code> fails on <code>lists</code> or <code>config</code>.</td><td>Known-violation lists (<code>quality/ceilings.toml</code>, <code>ignore_imports</code>, <code>frontend/eslint-suppressions.json</code>) may only shrink, and gate settings only change with an ADR. Fix the code instead of adding an entry. If you fixed a listed item, run <code>.venv/bin/python scripts/fitness.py --tighten</code>; if you moved or renamed a listed function, run <code>scripts/fitness.py --move 'OLD KEY' 'NEW KEY'</code>.</td></tr>
+<tr><td><code>check.py</code> fails on <code>deps</code> with an S2 or L3 contract error.</td><td>A read-only or application module imported a writer or an adapter directly. Use a reader factory (<code>make_wsapi</code>, <code>make_array_cli</code>) for reads, keep adapter imports inside <code>*/clients.py</code>, and keep writers inside the approved apply modules.</td></tr>
+<tr><td>HTTP 409: stored credentials cannot be read (<code>StoredCredentialsUnreadableError</code>).</td><td><code>secrets.key</code> beside <code>state.db</code> is missing or does not match the key that encrypted that run's passwords (ADR 0027). Restore the matching <code>secrets.key</code>, or start a new run from the workbook.</td></tr>
+<tr><td>A device connection stops with a fingerprint/trust mismatch.</td><td>First-contact pinning (ADR 0026) saw a different SSH host key or TLS certificate than the run recorded in <code>run_device_pins</code>. Verify the change on the device, then re-trust it from the Trusted Devices panel (<code>POST /runs/{id}/trust/retrust</code>).</td></tr>
+<tr><td>One test about <code>wsapi_sdk</code> fails on my laptop.</td><td><code>python-3parclient</code> is missing from your Python. Run <code>.venv/bin/pip install -e ".[dev]"</code> and make sure you are invoking the venv's Python.</td></tr>
+<tr><td>pip or npm fail with a certificate error.</td><td>HPE's network inspects TLS. See the box in section 5.</td></tr>
+<tr><td>I pushed to <code>main</code> and github.hpe.com refused.</td><td>By design. Open a pull request from a branch (section 8).</td></tr>
+<tr><td>I pushed after the owner approved and now it needs approval again.</td><td>Also by design: a new push after approval asks for review again, so nothing unseen lands on <code>main</code>. Ask for another look.</td></tr>
+<tr><td>The app runs, but every step says it cannot reach the array, vCenter or GreenLake.</td><td>Your laptop is not in the lab network. That is normal; use the tests, or run on the lab (section 12).</td></tr>
+<tr><td>The screen says a step is still running, but nothing is happening.</td><td>Refresh the page: the screen is drawn from events, and a reload replays them. If it still says running, look at the last event in <code>GET /runs/{id}/events</code>. A crash shows as <code>step.crashed</code>; an interrupted apply promotes its <code>apply_in_progress</code> record on reopen.</td></tr>
+<tr><td>A second button press returns 409 "already running".</td><td>One background task (or unspent <code>Approval</code>) per run. Wait for the first to finish; the screen shows its progress.</td></tr>
+<tr><td>Apply returns 409 "no provisioning plan to apply".</td><td>The held plan lives in memory only. Re-running discovery, editing the builder, re-previewing or restarting the backend drops it. Preview again and approve again.</td></tr>
+<tr><td>Something about the lab jump box and github.hpe.com.</td><td>labrat cannot reach github.hpe.com at all. Lab runs go through github.com; see sections 11 and 12.</td></tr>
+<tr><td>My <code>.ps1</code> script works on my machine and fails on the jump box with strange characters.</td><td>Windows PowerShell 5.1 reads scripts as ANSI. Shipped PowerShell files must be pure ASCII: no smart quotes, no special dashes.</td></tr>
+<tr><td>The GreenLake assignment fails with a validation error.</td><td>Assigning a device is two separate PATCH calls: application and region first, then the subscription. One call with both is rejected.</td></tr>
+<tr><td>I am not sure whether something is allowed.</td><td>Ask in the issue. If it touches an allowlist, a write path, a switch, the gate config or customer data, assume the answer is no until the owner says otherwise.</td></tr>
+</table>
+
+<h2 id="traps">27. Facts that are easy to get wrong</h2>
+<ul>
+  <li>GreenLake device assignment is two PATCH calls: application and region first, subscription second.</li>
+  <li>In the GreenLake service catalog the id you need is <code>serviceManager.id</code> (nested), not <code>application_id</code>. The response field is <code>provisionStatus</code> (not <code>status</code>), and the live API rejects <code>provisionStatus eq ...</code> and combined <code>and</code> filters with HTTP 400, so <code>adapters/greenlake/service_catalog.py</code> reads unfiltered and filters in Python.</li>
+  <li>GreenLake writes return <code>202</code> and a <code>Location</code> header. Always poll until the job says <code>SUCCEEDED</code>, <code>FAILED</code> or <code>TIMEDOUT</code>.</li>
+  <li>Rate limits use one token bucket per endpoint family (<code>domain/policies.py</code>); always sleep <em>outside</em> the lock.</li>
+  <li>DSCC region codes are not GreenLake region ids: <code>ap-northeast</code> is <code>jp1</code>, <code>us-west</code> is <code>us1</code>, <code>eu-central</code> is <code>eu1</code>, <code>eu-west</code> is <code>uk1</code>.</li>
+  <li>The array's setup wizard address must be link-local: IPv4 <code>https://169.254.x.x</code> or bracketed IPv6 <code>https://[fe80::…]</code> (validated once in <code>domain/cloudinit_url.py</code>; <code>169.254.0.0</code> is the workbook's placeholder). A <code>fail-prov-*</code> error there is a GreenLake state problem (device or subscription), not a network problem — fix GreenLake, do not retry the wizard.</li>
+  <li>Never add or change <code>response_model=</code> on the three initialisation routes (<code>/app/profile</code>, <code>/init-sheet/upload</code>, <code>/runs/from-sheet</code>); attach OpenAPI documentation models via <code>responses={200: {"model": ...}}</code> only so their wire bytes stay identical (ADR 0032).</li>
+  <li>The array's own host list (<code>showhost -d</code>) is the truth about hosts. The switch's name server is filtered by zoning and can show another array's port as if it were a server.</li>
+  <li>A host set export appears in <code>showvlun</code> as a template row (<code>hostname: set:&lt;name&gt;</code>, <code>active: false</code>) plus one active row per member host and path. De-duplicate port addresses: WSAPI repeats one once per array port it is logged in on.</li>
+  <li>Writing a zone into the switch's defined configuration does not activate it. Only the zoning check, which looks at real logins on both fabrics, opens the per-host export gate.</li>
+  <li>A Remote Copy target carries one mode. Setting <code>syncPeriod</code> and <code>policies</code> on a group takes two separate WSAPI PUTs (encoded in <code>WsapiWriter</code>).</li>
+  <li><code>paramiko</code> is pinned below major 4 in <code>pyproject.toml</code> because older Brocade FOS switches require legacy key exchange algorithms dropped in paramiko 4.</li>
+  <li>Shipped <code>.ps1</code> files must be pure ASCII.</li>
+</ul>
+
+<h2 id="glossary">28. Glossary</h2>
+<dl class="kv">
+  <dt>Alletra Storage MP B10000</dt><dd>The HPE storage array this tool deploys. Block storage (Fibre Channel and iSCSI) plus read-only Unified File discovery, managed through HPE GreenLake.</dd>
+  <dt>GreenLake, DSCC</dt><dd>HPE's cloud platform, and the Data Services Cloud Console inside it that manages storage arrays.</dd>
+  <dt>Jump box</dt><dd>A Windows machine in the customer's (or the lab's) network, next to the array. The tool runs there. The lab one is called labrat.</dd>
+  <dt>Initialisation sheet</dt><dd>The one workbook the engineer fills in: core tabs plus optional tabs for array ports, replication, snapshots and migration. One sheet, one array.</dd>
+  <dt>Run</dt><dd>One array, one set of steps, one event history, plus its artifacts, command log and device trust pins.</dd>
+  <dt>Mode</dt><dd>Which steps a run has: a preset from <code>domain/workflow.py</code>, or Custom.</dd>
+  <dt>Step, step service</dt><dd>One screen and one job; and the class in <code>application/*/steps.py</code> that runs it, with one <code>start_*</code> method per step.</dd>
+  <dt>Event</dt><dd>One typed record from <code>domain/events.py</code> of what a step did, stored in SQLite and streamed over SSE. The screen's only source of truth.</dd>
+  <dt>Artifact</dt><dd>A larger result saved with the run in <code>run_artifacts</code>: the discovery report, the export gate, the as-built file, or an <code>apply_in_progress</code> undo checkpoint.</dd>
+  <dt>Plan</dt><dd>What apply will do, object by object: create, exists, update, conflict. Held in memory under a <code>plan_id</code> until applied or dropped.</dd>
+  <dt>Approval</dt><dd>A single-use, in-memory token (<code>domain/approval.py</code>, never copied or saved to disk) issued by <code>RunCoordinator</code> after the operator approves a plan or authorises failover; required to open any array writer.</dd>
+  <dt>Removal set</dt><dd>The copy-paste array CLI commands that undo only what an apply created. Before each WSAPI write, an inspect-first note and the removals so far are saved (with that write's line saved on return); for scoped SSH, each removal line is written before the command. Shown and documented, never run by the tool.</dd>
+  <dt>Export gate</dt><dd>The hosts the zoning check confirmed on both fabrics (or logged in over iSCSI). Only they get volumes exported to them.</dd>
+  <dt>Allowlist</dt><dd>The commands a read-only SSH client (<code>ArrayCliClient</code>, <code>BrocadeClient</code>) or a write-scoped SSH client (<code>ArrayRcCliClient</code>, <code>ArraySnapCliClient</code>, <code>ArrayPortCliClient</code>, <code>BrocadeZoneWriter</code>) is permitted to send. Everything else is refused before leaving the process.</dd>
+  <dt>Console</dt><dd>Every redacted command a run sent to a device or cloud API, with its output, plus a read-only prompt.</dd>
+  <dt>Fixture</dt><dd>Real device output, scrubbed, saved under <code>tests/fixtures/</code>, that a parser is tested against.</dd>
+  <dt>WSAPI</dt><dd>The array's REST API: <code>/api/v1</code> for block reads (<code>WsapiReader</code>) and approved writes (<code>WsapiWriter</code>), and <code>/api/v3</code> GET-only (<code>WsapiV3Client</code>) for Unified File reads.</dd>
+  <dt>Gate</dt><dd><code>scripts/check.py</code>, the pre-pull-request suite enforcing <code>docs/STANDARD.md</code>.</dd>
+  <dt>WWPN, HBA</dt><dd>A Fibre Channel port's world-wide name, and the adapter card in a server that has such ports.</dd>
+  <dt>Fabric</dt><dd>One SAN switch network. Customers have two for redundancy; a host should be logged in on both.</dd>
+  <dt>Zone</dt><dd>A rule on a switch that lets one host port talk to one array port. The tool writes the commands; the SAN team applies them.</dd>
+  <dt>VV, VV set, host set, VLUN</dt><dd>A volume, a named group of volumes, a named group of hosts, and an export of a volume (or set) to a host (or set) with a LUN number.</dd>
+  <dt>CPG</dt><dd>A storage pool on the array that volumes are created in.</dd>
+  <dt>Remote Copy, RCIP, RCFC, target, link, group</dt><dd>The array's replication feature; its IP or Fibre Channel ports; the partnership with another array; the connections of that partnership; a replicated set of volumes.</dd>
+  <dt>SSE</dt><dd>Server-Sent Events: one long HTTP response the browser listens to for live updates.</dd>
+  <dt>ADR, SPEC, BL-NN</dt><dd>A decision record in <code>docs/adr/</code>; a feature's requirements in <code>docs/specs/</code>; a work item's number, used in issue titles and branch names.</dd>
+</dl>
+
+<p style="margin-top:56px;color:var(--text-weak);font-size:0.9375rem">Maintained against <code>main</code>. If the code and this page disagree, the code is right. Fix the page in the same pull request as the change that made it wrong, and move the date at the top.</p>
+</section>
+
+</main>
+</div>
+<script>
+// Turn file paths in <code> into links to the file on main. Paths under src/alletra_onboard
+// may be written relative to it (domain/workflow.py), the rest relative to the app folder or the repo root.
+(function () {
+  var repo = 'https://github.hpe.com/g-sai-roopesh/greenlake-automation/blob/main/';
+  var app = 'Provisioning_Automation/alletra_onboard/';
+  var root = ['AGENTS.md', 'CLAUDE.md', 'CONTRIBUTING.md', '.github/', '.githooks/', 'reference/', 'archive/'];
+  var appTop = ['src/', 'frontend/', 'tests/', 'docs/', 'quality/', 'lab/', 'scripts/', 'config/', 'packaging/', 'tools/', 'README.md', 'CONTEXT.md', 'pyproject.toml'];
+  var pkg = ['domain/', 'application/', 'adapters/', 'api/', 'cli/', 'config.py'];
+  var ctx = ['onboarding/', 'provisioning/', 'replication/', 'snapshots/', 'unified_file/', 'documents/', 'platform/', 'runs/'];
+  var bare = {
+    'App.tsx': 'frontend/src/App.tsx', 'api.ts': 'frontend/src/api.ts', 'modes.ts': 'frontend/src/modes.ts',
+    'useRunEvents.ts': 'frontend/src/useRunEvents.ts',
+    'StepShell.tsx': 'frontend/src/ui/StepShell.tsx', 'ConsolePane.tsx': 'frontend/src/ui/ConsolePane.tsx',
+    'TrustedDevices.tsx': 'frontend/src/ui/TrustedDevices.tsx', 'RemovalSets.tsx': 'frontend/src/ui/RemovalSets.tsx',
+    'RunPages.tsx': 'frontend/src/ui/RunPages.tsx', 'useStepState.ts': 'frontend/src/ui/useStepState.ts',
+    'check.py': 'scripts/check.py', 'fitness.py': 'scripts/fitness.py', 'api_types.py': 'scripts/api_types.py',
+    'after_merge.sh': 'scripts/after_merge.sh',
+    'service.py': 'src/alletra_onboard/application/service.py',
+    'workflow.py': 'src/alletra_onboard/domain/workflow.py', 'events.py': 'src/alletra_onboard/domain/events.py',
+    'errors.py': 'src/alletra_onboard/domain/errors.py', 'approval.py': 'src/alletra_onboard/domain/approval.py',
+    'cloudinit_url.py': 'src/alletra_onboard/domain/cloudinit_url.py', 'array_parse.py': 'src/alletra_onboard/domain/array_parse.py',
+    'policies.py': 'src/alletra_onboard/domain/policies.py', 'ports.py': 'src/alletra_onboard/domain/ports.py',
+    'app.py': 'src/alletra_onboard/api/app.py', 'schemas.py': 'src/alletra_onboard/api/schemas.py',
+    'command_log.py': 'src/alletra_onboard/adapters/command_log.py',
+    'tls.py': 'src/alletra_onboard/adapters/tls.py', 'device_trust.py': 'src/alletra_onboard/adapters/device_trust.py',
+    'cli_client.py': 'src/alletra_onboard/adapters/array/cli_client.py',
+    'wsapi_client.py': 'src/alletra_onboard/adapters/array/wsapi_client.py',
+    'wsapi_writer.py': 'src/alletra_onboard/adapters/array/wsapi_writer.py',
+    'wsapi_v3_client.py': 'src/alletra_onboard/adapters/array/wsapi_v3_client.py',
+    'rc_cli_client.py': 'src/alletra_onboard/adapters/array/rc_cli_client.py',
+    'snap_cli_client.py': 'src/alletra_onboard/adapters/array/snap_cli_client.py',
+    'port_cli_client.py': 'src/alletra_onboard/adapters/array/port_cli_client.py',
+    'brocade_client.py': 'src/alletra_onboard/adapters/fabric/brocade_client.py',
+    'secrets.py': 'src/alletra_onboard/adapters/persistence/secrets.py',
+    'coordinator.py': 'src/alletra_onboard/application/runs/coordinator.py',
+    'console.py': 'src/alletra_onboard/application/runs/console.py',
+    'writer_clients.py': 'src/alletra_onboard/application/runs/writer_clients.py',
+    'apply_record.py': 'src/alletra_onboard/application/runs/apply_record.py',
+    'event_bus.py': 'src/alletra_onboard/application/runs/event_bus.py',
+    'trust.py': 'src/alletra_onboard/application/runs/trust.py',
+    'init_sheet.py': 'src/alletra_onboard/application/platform/init_sheet.py',
+    'init_sheet_tabs.py': 'src/alletra_onboard/application/platform/init_sheet_tabs.py',
+    'intake.py': 'src/alletra_onboard/application/platform/intake.py',
+    'configuring.py': 'src/alletra_onboard/application/platform/configuring.py',
+    'proxy.py': 'src/alletra_onboard/application/platform/proxy.py',
+    'prereqs.py': 'src/alletra_onboard/application/platform/prereqs.py',
+    'storage_provision.py': 'src/alletra_onboard/application/provisioning/storage_provision.py',
+    'plan_check.py': 'src/alletra_onboard/application/replication/plan_check.py',
+    'compose.py': 'src/alletra_onboard/application/documents/compose.py',
+    'collect.py': 'src/alletra_onboard/application/documents/collect.py',
+    'snapshot.py': 'src/alletra_onboard/application/documents/snapshot.py',
+    'chapters/': 'src/alletra_onboard/application/documents/chapters/',
+    'asbuilt_parse.py': 'src/alletra_onboard/application/documents/asbuilt_parse.py',
+    'asbuilt_docx.py': 'src/alletra_onboard/application/documents/asbuilt_docx.py',
+    'asbuilt_replication.py': 'src/alletra_onboard/application/documents/asbuilt_replication.py',
+    'asbuilt_snapshots.py': 'src/alletra_onboard/application/documents/asbuilt_snapshots.py',
+    'handover.py': 'src/alletra_onboard/application/documents/handover.py'
+  };
+  var pathLike = /^[A-Za-z0-9_.\/-]+\.(py|ts|tsx|md|toml|json|txt|html|ps1|cmd|sh|csv)$|^[A-Za-z0-9_.\/-]+\/$/;
+  var startsWith = function (s, list) { return list.some(function (p) { return s === p || s.indexOf(p) === 0; }); };
+  document.querySelectorAll('main code').forEach(function (el) {
+    if (el.closest('pre') || el.closest('a') || el.children.length) return;
+    var text = el.textContent.trim();
+    if (!pathLike.test(text) || text.indexOf(' ') !== -1) return;
+    var target = null;
+    if (bare[text]) target = app + bare[text];
+    else if (/^test_[a-z_]+\.py$/.test(text)) target = app + 'tests/unit/' + text;
+    else if (startsWith(text, root)) target = text;
+    else if (startsWith(text, appTop)) target = app + text;
+    else if (startsWith(text, pkg)) target = app + 'src/alletra_onboard/' + text;
+    else if (startsWith(text, ctx)) target = app + 'src/alletra_onboard/application/' + text;
+    else if (text.indexOf('steps/') === 0 || text.indexOf('ui/') === 0) target = app + 'frontend/src/' + text;
+    if (!target) return;
+    if (target.slice(-1) === '/') target = target.slice(0, -1);
+    var a = document.createElement('a');
+    a.href = repo + target; a.textContent = text; a.title = 'Open on github.hpe.com';
+    el.textContent = ''; el.appendChild(a);
+  });
+})();
+</script>
+</body>
+</html>

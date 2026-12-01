@@ -1,0 +1,171 @@
+# Today's known violations of docs/STANDARD.md, one line each. scripts/fitness.py compares the code
+# with this file (the `lint`, `complexity`, `fitness`, `pyright`, `vulture` and `knip` steps of
+# scripts/check.py) and fails on the three below. scripts/check.py also compares this file with the
+# branch point (`lists`) and fails on a line a branch adds or a number it raises.
+#
+#   NEW    a violation that is not listed here. Fix the code. Never add a line.
+#   WORSE  a listed one whose number is now higher than its ceiling. Bring it back down.
+#   STALE  a listed one that is gone. Delete its line: the list only gets shorter.
+#
+# A number lower than its ceiling passes. `scripts/fitness.py --tighten` lowers every ceiling to
+# today's value and deletes the stale lines; it never adds a line and never raises a number.
+#
+# A key names the file and the function (`<module>` for code outside any function), never a line
+# number, so it survives edits above it. A function or file that moves or is renamed gets a new key,
+# and its lines here are never moved by hand: `scripts/fitness.py --move 'OLD KEY' 'NEW KEY'` renames
+# them in the same change, keeps their numbers and records the move in [moves]. It refuses code
+# that got worse on the way.
+#
+# The dependency rules keep their list in pyproject.toml and quality/imports-type-only.toml
+# (`ignore_imports`), and the frontend lint keeps its own in frontend/eslint-suppressions.json.
+
+[complexity]
+# STANDARD M1. `file :: function :: rule` = the function's number today: C901 complexity (limit 10),
+# PLR0913 parameters (5), PLR0912 branches (12), PLR0915 statements (50). A listed function may not
+# get worse. A change to what it does brings it within the limits; a typing-only edit need not.
+"src/alletra_onboard/adapters/array/cli_client.py :: ArrayCliClient.__init__ :: PLR0913" = 6
+"src/alletra_onboard/adapters/array/wsapi_v3_client.py :: WsapiV3Client.__init__ :: PLR0913" = 6
+"src/alletra_onboard/adapters/browser/cloudinit_wizard.py :: CloudinitWizardAdapter.run :: C901" = 15
+"src/alletra_onboard/adapters/browser/cloudinit_wizard.py :: CloudinitWizardAdapter.run :: PLR0912" = 16
+"src/alletra_onboard/adapters/browser/debug_browser.py :: debug_browser_args :: PLR0913" = 6
+"src/alletra_onboard/adapters/browser/debug_browser.py :: launch_debug_browser :: PLR0913" = 6
+"src/alletra_onboard/adapters/command_log.py :: record :: PLR0913" = 9
+"src/alletra_onboard/adapters/device_trust.py :: open_ssh :: PLR0913" = 6
+"src/alletra_onboard/adapters/fabric/brocade_client.py :: BrocadeClient.__init__ :: PLR0913" = 6
+"src/alletra_onboard/adapters/greenlake/http_client.py :: GreenLakeHttpClient._record :: PLR0913" = 8
+"src/alletra_onboard/adapters/greenlake/http_client.py :: GreenLakeHttpClient.poll_async :: PLR0913" = 6
+"src/alletra_onboard/adapters/hosts/linux_ssh.py :: LinuxHostClient.__init__ :: PLR0913" = 6
+"src/alletra_onboard/application/documents/asbuilt_docx.py :: _cell_text :: PLR0913" = 6
+"src/alletra_onboard/application/documents/asbuilt_docx.py :: hpe_table :: PLR0913" = 7
+"src/alletra_onboard/application/documents/steps.py :: DocumentSteps.__init__ :: PLR0913" = 9
+"src/alletra_onboard/application/documents/steps.py :: DocumentSteps.start_asbuilt :: PLR0913" = 7
+"src/alletra_onboard/application/onboarding/greenlake_provision.py :: GreenLakeProvisioningService.__init__ :: PLR0913" = 6
+"src/alletra_onboard/application/onboarding/steps.py :: OnboardingSteps._run_cloudinit :: C901" = 13
+"src/alletra_onboard/application/platform/init_sheet.py :: compose_workbook_bytes :: PLR0913" = 11
+"src/alletra_onboard/application/provisioning/discovery.py :: discover :: PLR0913" = 7
+"src/alletra_onboard/application/provisioning/path_verify.py :: attach_esxi_view :: PLR0913" = 6
+"src/alletra_onboard/application/provisioning/path_verify.py :: verify_provisioned_paths :: PLR0913" = 7
+"src/alletra_onboard/application/provisioning/peer_ports_read.py :: build_view :: PLR0913" = 6
+"src/alletra_onboard/application/replication/failover.py :: run_failover_test :: C901" = 11
+"src/alletra_onboard/application/replication/failover.py :: run_failover_test :: PLR0913" = 9
+"src/alletra_onboard/application/replication/link_check.py :: _check_pair :: PLR0913" = 8
+"src/alletra_onboard/application/replication/link_check.py :: _ping_latency :: PLR0913" = 6
+"src/alletra_onboard/application/replication/link_check.py :: run_link_check :: PLR0913" = 8
+"src/alletra_onboard/application/service.py :: OnboardingService.__init__ :: PLR0913" = 7
+"src/alletra_onboard/application/service.py :: OnboardingService.record_zoning_render :: PLR0913" = 6
+"src/alletra_onboard/application/service.py :: OnboardingService.start_asbuilt :: PLR0913" = 7
+"src/alletra_onboard/application/snapshots/apply.py :: apply_plan :: PLR0913" = 7
+"src/alletra_onboard/application/snapshots/plan.py :: _count_per_member :: PLR0913" = 6
+"src/alletra_onboard/domain/provisioning.py :: ProvisioningIntent.from_simple :: PLR0913" = 12
+"tests/unit/test_api.py :: _fill_template :: C901" = 12
+"tests/unit/test_frozen_ui_words.py :: collect :: C901" = 22
+"tests/unit/test_frozen_ui_words.py :: collect :: PLR0912" = 21
+"tests/unit/test_frozen_ui_words.py :: collect.add :: PLR0913" = 6
+"tests/unit/test_host_keys.py :: test_a_pin_whose_key_cannot_be_read_says_so_and_sends_nothing :: PLR0913" = 6
+"tests/unit/test_onboarding_service.py :: test_replication_preview_reads_both_arrays_and_holds_the_plan :: PLR0915" = 115
+"tests/unit/test_plan_truth.py :: TruthfulFakeWsapi.__init__ :: PLR0913" = 6
+"tests/unit/test_replication_apply.py :: _group :: PLR0913" = 6
+"tests/unit/test_replication_failover.py :: FakePair.__init__ :: PLR0913" = 9
+"tests/unit/test_replication_link_check.py :: _Cli.__init__ :: PLR0913" = 6
+"tests/unit/test_replication_partnership.py :: _RcCli.__init__ :: PLR0913" = 7
+"tests/unit/test_replication_rcfc.py :: _target :: PLR0913" = 7
+"tests/unit/test_snapshots_apply.py :: _ArrayWsapi.__init__ :: PLR0913" = 7
+"tests/unit/test_snapshots_apply.py :: _Ssh.__init__ :: PLR0913" = 8
+"tests/unit/test_storage_services.py :: FakeWsapi.__init__ :: PLR0913" = 7
+
+[lint]
+# Every other ruff rule. `file :: function :: rule` = how many times the function breaks the rule.
+# BLE001 is E1, S110 and S112 are E2, PLC0415 is L6, PGH003 and RUF100 are T3, ERA001, FIX and TD are C1.
+"src/alletra_onboard/adapters/array/wsapi_client.py :: _record_calls :: SLF001" = 1
+"src/alletra_onboard/adapters/system/clock.py :: clock_status :: BLE001" = 1
+"src/alletra_onboard/application/documents/asbuilt_docx.py :: _cell_margins :: SLF001" = 1
+"src/alletra_onboard/application/documents/asbuilt_docx.py :: _no_split :: SLF001" = 1
+"src/alletra_onboard/application/documents/asbuilt_docx.py :: _repeat_header :: SLF001" = 1
+"src/alletra_onboard/application/documents/asbuilt_docx.py :: _shade :: SLF001" = 1
+"src/alletra_onboard/application/documents/asbuilt_docx.py :: _table_borders :: SLF001" = 1
+"src/alletra_onboard/application/documents/asbuilt_docx.py :: hpe_table :: SLF001" = 4
+"src/alletra_onboard/application/documents/steps.py :: DocumentSteps._run_asbuilt :: BLE001" = 1
+"src/alletra_onboard/application/documents/steps.py :: DocumentSteps._run_verify :: BLE001" = 1
+"src/alletra_onboard/application/onboarding/greenlake_preflight.py :: _run_preflight_probe :: BLE001" = 1
+"src/alletra_onboard/application/onboarding/greenlake_provision.py :: GreenLakeProvisioningService.provision :: BLE001" = 1
+"src/alletra_onboard/application/onboarding/health.py :: greenlake_check :: BLE001" = 1
+"src/alletra_onboard/application/provisioning/discovery.py :: _read_file_side :: BLE001" = 1
+"src/alletra_onboard/application/replication/failover.py :: _run_dr_call :: BLE001" = 1
+
+[pyright]
+# STANDARD T2. `file` = its pyright errors today (`standard` on src, `strict` on src/alletra_onboard/domain;
+# pyrightconfig.json). The count depends on the packages installed: use the dev extra's versions.
+
+[vulture]
+# STANDARD M3. `file :: finding` = how often vulture reports it at 80% confidence in src. A finding is
+# a lead, not proof: delete code only after showing that nothing reaches it (LESSONS 18).
+
+[knip]
+# STANDARD M3. `file :: kind :: name` = one knip finding in the frontend (unused file, export, type
+# or dependency). A finding is a lead, not proof, like vulture's.
+
+[file-size]
+# STANDARD M2. `file` = its non-blank characters today, for a source file over 18,000 of them, about
+# 500 lines (src and frontend/src, tests left out). The file may not grow. Characters are counted, not
+# lines, so joining lines changes nothing. Splitting it only to get under a number is not a fix: a
+# split hides a decision, removes duplication or makes behaviour testable on its own.
+"frontend/src/api.ts" = 20419
+"frontend/src/steps/ReplicationStep.tsx" = 38244
+"frontend/src/steps/SnapshotsStep.tsx" = 18400
+"src/alletra_onboard/adapters/array/wsapi_client.py" = 19289
+"src/alletra_onboard/application/platform/init_sheet.py" = 58251
+"src/alletra_onboard/application/provisioning/discovery.py" = 33437
+"src/alletra_onboard/application/provisioning/steps.py" = 28216
+"src/alletra_onboard/application/provisioning/storage_provision.py" = 25505
+"src/alletra_onboard/application/provisioning/zoning_plan.py" = 27353
+"src/alletra_onboard/application/replication/failover.py" = 22887
+"src/alletra_onboard/application/runs/coordinator.py" = 18511
+"src/alletra_onboard/domain/provisioning.py" = 18310
+"src/alletra_onboard/domain/replication.py" = 20339
+
+[suppress-exception]
+# STANDARD E2. `file :: function` = its `suppress(Exception)` and `suppress(BaseException)` calls today.
+
+[suppressions]
+# STANDARD T3. `file` = its lines today with a suppression comment (`type: ignore`, `noqa`, `pyright:`,
+# `eslint-disable`, `@ts-expect-error`), in src, tests and frontend/src. Each hides a finding from the gate.
+
+[doc-paths]
+# STANDARD C2. `document :: path` = a code path the document names in backticks that is not in the
+# repository, or a name (`platform/tls.ssl_context`) its file does not define. The documents are
+# AGENTS.md, README.md, the app's CONTEXT.md, README.md and docs/STANDARD.md, docs/design and the
+# ADRs from 0028 on.
+"Provisioning_Automation/alletra_onboard/docs/adr/0028-one-engineering-standard-enforced-by-the-gate.md :: ARCHITECTURE.md" = 1
+"Provisioning_Automation/alletra_onboard/docs/adr/0028-one-engineering-standard-enforced-by-the-gate.md :: platform/tls" = 1
+
+[markdown-folders]
+# STANDARD C3. The folders that hold Markdown today, from the repository root (`.` is the
+# root, `folder/**` a whole tree of captures or mirrored pages). A Markdown file
+# anywhere else fails. Adding a folder here is the owner's call.
+folders = [
+  ".",
+  ".github",
+  ".github/instructions",
+  "Provisioning_Automation/alletra_onboard",
+  "Provisioning_Automation/alletra_onboard/docs",
+  "Provisioning_Automation/alletra_onboard/docs/adr",
+  "Provisioning_Automation/alletra_onboard/docs/design",
+  "Provisioning_Automation/alletra_onboard/docs/research",
+  "Provisioning_Automation/alletra_onboard/docs/runbooks",
+  "Provisioning_Automation/alletra_onboard/docs/specs",
+  "Provisioning_Automation/alletra_onboard/docs/ux",
+  "Provisioning_Automation/alletra_onboard/docs/validation",
+  "Provisioning_Automation/alletra_onboard/docs/workpackets",
+  "Provisioning_Automation/alletra_onboard/lab",
+  "Provisioning_Automation/alletra_onboard/tests/fixtures/**",
+  "archive/**",
+  "reference/**",
+]
+
+[moves]
+# `new key` = `old key`, written by `scripts/fitness.py --move` when listed code moved or was renamed.
+# scripts/check.py compares a moved entry with its old key at the branch point, so the move is not
+# taken for a new violation. A line is dropped once its entry is gone.
+"src/alletra_onboard/application/onboarding/greenlake_preflight.py :: _run_preflight_probe :: BLE001" = "src/alletra_onboard/application/onboarding/greenlake_preflight.py :: GreenLakeReadPreflightService._check_auth :: BLE001"
+"src/alletra_onboard/application/provisioning/peer_ports_read.py :: build_view :: PLR0913" = "src/alletra_onboard/application/provisioning/peer_ports.py :: build_view :: PLR0913"
+"src/alletra_onboard/application/replication/failover.py :: _run_dr_call :: BLE001" = "src/alletra_onboard/application/replication/failover.py :: run_failover_test :: BLE001"

@@ -1,0 +1,6 @@
+Switch ID   Worldwide Name          Enet IP Addr    FC IP Addr      Name
+-------------------------------------------------------------------------
+  1: fffc01 10:00:38:ba:b0:9c:d2:20 10.132.30.111   0.0.0.0        >"SAN6700R13U38"
+
+Fabric Name: Training_Lab_Rack12
+
