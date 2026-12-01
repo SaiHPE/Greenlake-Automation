@@ -11,8 +11,7 @@ from pydantic import BaseModel, SecretStr
 
 from alletra_onboard.adapters.persistence.sqlite import SqliteRunStore
 from alletra_onboard.api.app import create_app
-from alletra_onboard.application.documents.asbuilt import generate_asbuilt
-from alletra_onboard.application.documents.asbuilt_model import AsBuiltData
+from alletra_onboard.application.documents.snapshot import AsBuiltSnapshot
 from alletra_onboard.application.provisioning import zoning_apply
 from alletra_onboard.application.provisioning.zoning_plan import (
     render_commands,
@@ -516,17 +515,23 @@ def test_apply_readback_detects_missing_zone():
 # ------------------------------------------------------------------ as-built section
 
 
-def test_asbuilt_adds_switch_apply_summary_only_when_applied(tmp_path):
+def test_asbuilt_adds_switch_apply_summary_only_when_applied():
+    import io
+
     from docx import Document
 
+    from alletra_onboard.application.documents.compose import render_document
+    from alletra_onboard.domain.asbuilt import documents_for
+    from alletra_onboard.domain.workflow import RunMode
+
+    plan = documents_for(RunMode.PROVISION_ONLY, [])[-1]
     plan_dict = _plan().model_dump(mode="json")
-    base = AsBuiltData(name="rack13", serial_no="SN1", zoning_plan=plan_dict, zoning_rendered={"commands": {"F2": ["cfgtransshow"]}})
-    out_without = tmp_path / "without.docx"
-    generate_asbuilt(base, out_without)
-    text_without = "\n".join(p.text for p in Document(out_without).paragraphs)
+    base = AsBuiltSnapshot(name="rack13", serial_no="SN1", zoning_plan=plan_dict, zoning_rendered={"commands": {"F2": ["cfgtransshow"]}})
+    raw_without, _ = render_document(plan, base)
+    text_without = "\n".join(p.text for p in Document(io.BytesIO(raw_without)).paragraphs)
     assert "Switch zoning applied" not in text_without
 
-    base.zoning_apply = {
+    base = base.model_copy(update={"zoning_apply": {
         "plan_id": "p1",
         "error": None,
         "fabrics": [{
@@ -539,17 +544,16 @@ def test_asbuilt_adds_switch_apply_summary_only_when_applied(tmp_path):
             "transaction_aborted": False,
             "removals": ['cfgremove "F2_CFG","zz_za_host_zz_za_arr"', 'cfgenable "F2_CFG" -f'],
         }],
-    }
-    out_with = tmp_path / "with.docx"
-    generate_asbuilt(base, out_with)
-    text_with = "\n".join(p.text for p in Document(out_with).paragraphs)
+    }})
+    raw_with, _ = render_document(plan, base)
+    text_with = "\n".join(p.text for p in Document(io.BytesIO(raw_with)).paragraphs)
     assert "Switch zoning applied" in text_with
     assert "Switch removal command set" in text_with
     assert 'cfgremove "F2_CFG","zz_za_host_zz_za_arr"' in text_with
     assert "never writes to a switch" not in text_with
 
     # Merging across two applies (F1 applied + F2 failed, then F2 applied) keeps both fabrics & valid removals
-    merged = AsBuiltData(
+    merged = AsBuiltSnapshot(
         name="rack13", serial_no="SN1", zoning_plan=plan_dict,
         zoning_rendered={"commands": {"F2": ["cfgtransshow"]}},
         zoning_applies=[
@@ -573,9 +577,8 @@ def test_asbuilt_adds_switch_apply_summary_only_when_applied(tmp_path):
             },
         ],
     )
-    out_merged = tmp_path / "merged.docx"
-    generate_asbuilt(merged, out_merged)
-    text_merged = "\n".join(p.text for p in Document(out_merged).paragraphs)
+    raw_merged, _ = render_document(plan, merged)
+    text_merged = "\n".join(p.text for p in Document(io.BytesIO(raw_merged)).paragraphs)
     assert 'cfgremove "F1_CFG","z_f1"' in text_merged and 'cfgenable "F1_CFG" -f' in text_merged
     assert 'cfgremove "F2_CFG","z_f2"' in text_merged and 'cfgenable "F2_CFG" -f' in text_merged
 

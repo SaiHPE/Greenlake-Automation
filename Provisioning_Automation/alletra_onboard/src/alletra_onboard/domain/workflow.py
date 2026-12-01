@@ -25,29 +25,63 @@ class StepDef:
     kind: str
     lab_script: str | None
     no_lab_script: str = ""
+    document: str = ""
+    chapters: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if bool(self.lab_script) == bool(self.no_lab_script):
             raise ValueError(f"step {self.key}: name the lab script that drives it, or say why there is none")
 
 
+_INIT_CHAPTERS: tuple[str, ...] = ("array_config", "inventory", "health", "handover")
+
 # Ordered registry — drives both the wizard step list and the service's advance logic.
 STEP_REGISTRY: tuple[StepDef, ...] = (
-    StepDef("greenlake", "GreenLake registration", WorkflowPhase.PREFLIGHT, "init", "init_walk_lab.py"),
-    StepDef("cloudinit", "Cloud Connectivity", WorkflowPhase.CLOUDINIT_CONNECT, "init", "init_walk_lab.py"),
-    StepDef("dscc", "DSCC Setup", WorkflowPhase.DSCC_SETUP_SYSTEM, "init", "init_walk_lab.py"),
-    StepDef("discover", "Discovery", WorkflowPhase.STORAGE_DISCOVER, "provision", "ui_live_lab.py"),
+    StepDef(
+        "greenlake", "GreenLake registration", WorkflowPhase.PREFLIGHT, "init", "init_walk_lab.py",
+        document="initialisation", chapters=_INIT_CHAPTERS,
+    ),
+    StepDef(
+        "cloudinit", "Cloud Connectivity", WorkflowPhase.CLOUDINIT_CONNECT, "init", "init_walk_lab.py",
+        document="initialisation", chapters=_INIT_CHAPTERS,
+    ),
+    StepDef(
+        "dscc", "DSCC Setup", WorkflowPhase.DSCC_SETUP_SYSTEM, "init", "init_walk_lab.py",
+        document="initialisation", chapters=_INIT_CHAPTERS,
+    ),
+    StepDef(
+        "discover", "Discovery", WorkflowPhase.STORAGE_DISCOVER, "provision", "ui_live_lab.py",
+        document="discovery_zoning", chapters=("array_config", "fabric"),
+    ),
     # SPEC-024 R8: before zoning, because the zoning check is what sees an iSCSI host's login on the
     # address this step sets up. One step for every array-port feature, a section each (SPEC-025).
-    StepDef("ports", "Array ports", WorkflowPhase.STORAGE_PORTS, "provision", "iscsi_vlan_apply_lab.py"),
-    StepDef("zoning", "SAN Zoning", WorkflowPhase.STORAGE_ZONING, "provision", "ui_live_lab.py"),
+    StepDef(
+        "ports", "Array ports", WorkflowPhase.STORAGE_PORTS, "provision", "iscsi_vlan_apply_lab.py",
+        document="discovery_zoning", chapters=("array_ports",),
+    ),
+    StepDef(
+        "zoning", "SAN Zoning", WorkflowPhase.STORAGE_ZONING, "provision", "ui_live_lab.py",
+        document="discovery_zoning", chapters=("fabric", "zoning"),
+    ),
     StepDef("migrate", "Migration", WorkflowPhase.STORAGE_MIGRATE, "migrate", None, "the step is not built yet"),
-    StepDef("provision", "Provision storage", WorkflowPhase.STORAGE_PROVISION, "provision", "ui_provision_lab.py"),
-    StepDef("replicate", "Replication", WorkflowPhase.STORAGE_REPLICATE, "replicate", "rcip_tool_lab.py"),
-    StepDef("failover_test", "Failover test", WorkflowPhase.STORAGE_FAILOVER_TEST, "replicate", "rc_failover_lab.py"),
+    StepDef(
+        "provision", "Provision storage", WorkflowPhase.STORAGE_PROVISION, "provision", "ui_provision_lab.py",
+        document="provisioning", chapters=("provisioning",),
+    ),
+    StepDef(
+        "replicate", "Replication", WorkflowPhase.STORAGE_REPLICATE, "replicate", "rcip_tool_lab.py",
+        document="replication", chapters=("replication",),
+    ),
+    StepDef(
+        "failover_test", "Failover test", WorkflowPhase.STORAGE_FAILOVER_TEST, "replicate", "rc_failover_lab.py",
+        document="replication", chapters=("failover",),
+    ),
     # SPEC-023 R9: picked in Custom only; the presets are unchanged.
-    StepDef("snapshots", "Snapshots", WorkflowPhase.STORAGE_SNAPSHOT, "snapshot", None,
-            "snap_capture.py reads what the array holds; no lab script drives the step"),
+    StepDef(
+        "snapshots", "Snapshots", WorkflowPhase.STORAGE_SNAPSHOT, "snapshot", None,
+        "snap_capture.py reads what the array holds; no lab script drives the step",
+        document="provisioning", chapters=("snapshots",),
+    ),
     # "Verify configuration", not "…& health": the HPE Design System prohibits "health" in UI copy —
     # always "status". This label is served to the UI, so this is the only place it is spelled.
     StepDef("verify", "Verify configuration", WorkflowPhase.CONFIG_VERIFY, "verify", "ui_live_lab.py"),

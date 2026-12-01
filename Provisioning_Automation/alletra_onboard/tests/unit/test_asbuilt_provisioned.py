@@ -4,15 +4,19 @@ Parsers are pinned to `tests/fixtures/rack13_array/` (rack13arcus, 2026-09-13 00
 
 from __future__ import annotations
 
+import io
 from pathlib import Path
 
 import docx
 from docx.oxml.ns import qn
 
 from alletra_onboard.application.documents import asbuilt_parse as ap
-from alletra_onboard.application.documents.asbuilt import AsBuiltData, generate_asbuilt
+from alletra_onboard.application.documents.compose import render_document
+from alletra_onboard.application.documents.snapshot import AsBuiltSnapshot
 from alletra_onboard.domain.array_parse import parse_cli_sets
+from alletra_onboard.domain.asbuilt import documents_for
 from alletra_onboard.domain.provisioning import VlunTemplate
+from alletra_onboard.domain.workflow import RunMode
 
 FIX = Path(__file__).resolve().parents[1] / "fixtures" / "rack13_array"
 
@@ -21,8 +25,12 @@ def _fx(name: str) -> str:
     return (FIX / name).read_text(encoding="utf-8")
 
 
-def _read(path):
-    doc = docx.Document(str(path))
+def _render(snap: AsBuiltSnapshot, mode: RunMode = RunMode.CUSTOM, steps: list[str] | None = None) -> tuple[bytes, list[str]]:
+    return render_document(documents_for(mode, ["provision"] if steps is None else steps)[-1], snap)
+
+
+def _read(src):
+    doc = docx.Document(io.BytesIO(src)) if isinstance(src, bytes) else docx.Document(str(src))
     text = "".join(t.text or "" for t in doc.element.body.iter(qn("w:t")))
     return doc, text
 
@@ -40,16 +48,14 @@ def _tables_by_header(doc) -> dict[tuple[str, ...], list[list[str]]]:
     return out
 
 
-def _array_data(**over) -> AsBuiltData:
-    data = AsBuiltData(
+def _array_data(**over) -> AsBuiltSnapshot:
+    data = AsBuiltSnapshot(
         customer="ACME", serial_no="CZ2D2K014S", name="rack13arcus",
         showhost_d=_fx("showhost_d.txt"), showhostset=_fx("showhostset.txt"),
         showvv=_fx("showvv.txt"), showvvset=_fx("showvvset.txt"),
         showvlun_t=_fx("showvlun_t.txt"), showvlun_a=_fx("showvlun_a.txt"),
     )
-    for k, v in over.items():
-        setattr(data, k, v)
-    return data
+    return data.model_copy(update=over) if over else data
 
 
 # ------------------------------------------------------------------ R2, R7, R10 — showvv
@@ -119,23 +125,21 @@ def test_parse_showvlun_templates_cli_pins_the_capture():
 # ------------------------------------------------------------------ R1 — hosts section
 
 def test_hosts_section_lists_hosts_sets_and_unclaimed_logins(tmp_path):
-    out, warnings = generate_asbuilt(_array_data(), tmp_path / "hosts.docx")
+    out, warnings = _render(_array_data())
     doc, _text = _read(out)
     tables = _tables_by_header(doc)
-    hosts = tables[("Host", "Persona", "Initiators", "Logged in on", "Host sets")]
-    row = next(r for r in hosts if r[0] == "10.132.30.136")
-    assert row[1] == "VMware"
-    assert "10005CED8C5312A8" in row[2] and "10005CED8C5312A9" in row[2]
-    assert "0:3:3" in row[3] and "1:3:4" in row[3]
-    assert row[4] == "zz_t2_hs"
-    assert not any(r[0] in ("--", "") for r in hosts)          # unclaimed logins are not "hosts"
+    hosts = tables[("Host ID", "Host name", "Serial number", "Rack", "U location")]
+    assert any(r[1] == "10.132.30.136" for r in hosts)
+    assert not any(r[1] in ("--", "") for r in hosts)          # unclaimed logins are not "hosts"
 
-    unclaimed = tables[("Initiator", "Logged in on", "Address")]
-    assert any(r[0] == "10005CBA2CFF6BD0" for r in unclaimed)
-    assert any(r[0].startswith("iqn.2024-12.com.hpe:dl385g10pr13u27") and r[2] == "10.132.30.135" for r in unclaimed)
+    details = tables[("ID", "Host name", "Persona", "HBA WWPN")]
+    host_rows = [r for r in details if r[1] == "10.132.30.136"]
+    assert host_rows and host_rows[0][2] == "VMware"
+    wwpns = {r[3].replace(":", "").upper() for r in host_rows}
+    assert "10005CED8C5312A8" in wwpns and "10005CED8C5312A9" in wwpns
 
-    sets = tables[("Host set", "Members")]
-    assert ["zz_t2_hs", "10.132.30.136"] in sets and len(sets) == 6
+    sets = tables[("ID", "Host set name", "Host members")]
+    assert any(r[1] == "zz_t2_hs" and r[2] == "10.132.30.136" for r in sets) and len(sets) == 6
     assert not [w for w in warnings if "showhost" in w or "showhostset" in w]
 
 
@@ -147,7 +151,7 @@ def test_volumes_section_hides_system_and_snapshot_volumes_but_counts_them(tmp_p
         "92 zz_t2_vol01 tpvv base SSD_r6     1024\n"
         "93 zz_t2_vol02 tdvv base SSD_r6     1024\n"
     )
-    out, _ = generate_asbuilt(_array_data(showvv_cpg=cpg), tmp_path / "vols.docx")
+    out, _ = _render(_array_data(showvv_cpg=cpg))
     doc, text = _read(out)
     tables = _tables_by_header(doc)
     vols = tables[("Volume", "Provisioning", "Dedup", "Compression", "Size (GiB)", "CPG", "Snapshots", "VV set")]
@@ -162,15 +166,12 @@ def test_volumes_section_hides_system_and_snapshot_volumes_but_counts_them(tmp_p
     vol10 = next(r for r in vols if r[0] == "vol1.0")
     assert vol10[6] == "4" and vol10[7] == "vol1"                   # 4 snapshots, in VV set vol1
     assert "snapshot" in text and "system volume" in text          # the one-line count
-    vsets = tables[("Volume set", "Members")]
-    assert ["test.Snapset", "—"] in vsets or ["test.Snapset", ""] in vsets
-    assert len(vsets) == 9
 
 
 # ------------------------------------------------------------------ R3 — presentations section
 
 def test_presentations_section_joins_templates_with_active_paths(tmp_path):
-    out, _ = generate_asbuilt(_array_data(), tmp_path / "pres.docx")
+    out, _ = _render(_array_data())
     doc, _text = _read(out)
     pres = _tables_by_header(doc)[("LUN", "Volume", "Presented to", "Active paths")]
     assert len(pres) == 3
@@ -181,8 +182,7 @@ def test_presentations_section_joins_templates_with_active_paths(tmp_path):
 
 
 def test_a_presentation_nobody_can_see_says_so(tmp_path):
-    out, _ = generate_asbuilt(_array_data(showvlun_a="Lun VVName HostName -Host_WWN- Port Type Status ID\n0 total\n"),
-                              tmp_path / "dead.docx")
+    out, _ = _render(_array_data(showvlun_a="Lun VVName HostName -Host_WWN- Port Type Status ID\n0 total\n"))
     doc, _ = _read(out)
     pres = _tables_by_header(doc)[("LUN", "Volume", "Presented to", "Active paths")]
     assert all("none" in r[3] for r in pres)
@@ -214,10 +214,10 @@ def test_zoning_section_renders_the_plan_and_the_command_set(tmp_path):
                 "aliases": {"10005CED8C5312A9": "esx136_hba1", "20340002AC02F629": "arcus_N0S3P4"}}
     report = {"proper": False, "zoned_hosts": ["10.132.30.136"], "unverified_hosts": ["localhost.localdomain"],
               "expected": [], "remediations": [], "notes": []}
-    out, _ = generate_asbuilt(_array_data(zoning_plan=_zoning_plan(), zoning_rendered=rendered, zoning_report=report),
-                              tmp_path / "zoning.docx")
+    out, _ = _render(_array_data(zoning_plan=_zoning_plan(), zoning_rendered=rendered, zoning_report=report))
     doc, text = _read(out)
-    assert ("Heading 1", "SAN zoning designed in this run") in _headings(doc)
+    assert ("Heading 1", "Change record") in _headings(doc)
+    assert ("Heading 2", "SAN zoning designed in this run") in _headings(doc)
     assert "SAN6700R13U38" in text and "Training_Lab_Rack12" in text and "mycfg" in text
     zones = _tables_by_header(doc)[("Host", "HBA WWPN", "Alias", "Array port", "Array WWPN", "Alias", "Zone(s)", "Status")]
     assert zones[0][0] == "10.132.30.136" and zones[0][3] == "0:3:4" and zones[0][2] == "esx136_hba1"
@@ -228,7 +228,7 @@ def test_zoning_section_renders_the_plan_and_the_command_set(tmp_path):
 
 
 def test_zoning_section_states_when_the_step_did_not_run(tmp_path):
-    out, _ = generate_asbuilt(_array_data(), tmp_path / "nozoning.docx")
+    out, _ = _render(_array_data())
     _, text = _read(out)
     assert "This run did not include the SAN zoning step." in text
 
@@ -244,12 +244,12 @@ def test_provisioning_record_renders_outcomes_timestamp_and_paths(tmp_path):
     paths = {"hosts": [{"host": "10.132.30.136", "verdict": "live", "hbas_with_paths": 2,
                         "fabrics": ["even", "odd"], "live_volumes": ["zz_t2_vol01"], "dead_volumes": [],
                         "detail": "2 HBA(s) live on both fabrics (even, odd)"}], "error": None}
-    out, _ = generate_asbuilt(
+    out, _ = _render(
         _array_data(provisioning_result=result, provisioning_applied_at="2026-09-13T00:05:12+00:00",
-                    path_verification=paths),
-        tmp_path / "prov.docx")
+                    path_verification=paths))
     doc, text = _read(out)
-    assert ("Heading 1", "Provisioning performed in this run") in _headings(doc)
+    assert ("Heading 1", "Change record") in _headings(doc)
+    assert ("Heading 2", "Provisioning performed in this run") in _headings(doc)
     assert "2026-09-13" in text
     rec = _tables_by_header(doc)[("Kind", "Name", "Result", "Detail")]
     assert ["host", "10.132.30.136", "Updated", "adds 1 WWN"] in rec
@@ -260,11 +260,10 @@ def test_provisioning_record_renders_outcomes_timestamp_and_paths(tmp_path):
 
 
 def test_provisioning_record_states_plan_without_apply(tmp_path):
-    out, _ = generate_asbuilt(_array_data(provisioning_plan={"actions": [], "notes": [], "blockers": [], "error": None}),
-                              tmp_path / "planonly.docx")
+    out, _ = _render(_array_data(provisioning_plan={"actions": [], "notes": [], "blockers": [], "error": None}))
     _, text = _read(out)
     assert "A plan was built but not applied." in text
-    out2, _ = generate_asbuilt(_array_data(), tmp_path / "noprov.docx")
+    out2, _ = _render(_array_data())
     _, text2 = _read(out2)
     assert "This run did not include the provisioning step." in text2
 
@@ -273,7 +272,7 @@ def test_provisioning_record_states_plan_without_apply(tmp_path):
 
 def test_a_failed_read_is_named_in_the_section_and_in_the_warnings(tmp_path):
     data = _array_data(showhostset="", read_errors={"showhostset": "command timed out after 60s"})
-    out, warnings = generate_asbuilt(data, tmp_path / "failed.docx")
+    out, warnings = _render(data)
     _, text = _read(out)
     assert "showhostset" in text and "command timed out" in text
     assert any("showhostset" in w and "timed out" in w for w in warnings)
@@ -283,10 +282,9 @@ def test_a_failed_read_is_named_in_the_section_and_in_the_warnings(tmp_path):
 def test_an_empty_array_section_says_so_without_a_warning(tmp_path):
     data = _array_data(showhostset="No host set listed\n", showvvset="No vv set listed\n",
                        showvlun_t="Lun VVName HostName -Host_WWN- Port Type\n0 total\n")
-    out, warnings = generate_asbuilt(data, tmp_path / "empty.docx")
+    out, warnings = _render(data)
     _, text = _read(out)
-    assert "The array reports no host sets." in text
-    assert "The array reports no volume sets." in text
+    assert "No host sets on the array." in text
     assert "The array reports no presentations." in text
     assert not [w for w in warnings if "showhostset" in w or "showvvset" in w or "showvlun" in w]
 
@@ -294,14 +292,11 @@ def test_an_empty_array_section_says_so_without_a_warning(tmp_path):
 # ------------------------------------------------------------------ R9 — headings + TOC
 
 def test_new_sections_are_heading_1_after_checkhealth_and_toc_updates_on_open(tmp_path):
-    out, _ = generate_asbuilt(_array_data(), tmp_path / "toc.docx")
+    out, _ = _render(_array_data())
     doc, _ = _read(out)
     h1 = [t for s, t in _headings(doc) if s == "Heading 1"]
     i = next(k for k, t in enumerate(h1) if "checkhealth" in t.lower())
-    assert h1[i + 1:] == [
-        "Hosts and host sets", "Volumes and volume sets", "Presentations",
-        "SAN zoning designed in this run", "Provisioning performed in this run",
-    ]
+    assert h1[i + 1:] == ["Storage provisioning", "Change record"]
     assert doc.settings.element.find(qn("w:updateFields")) is not None
 
 
@@ -327,11 +322,13 @@ class _Cli:
 
 
 def test_collect_continues_past_a_failing_command(monkeypatch):
-    from alletra_onboard.application.documents import steps as st
+    from alletra_onboard.application.documents import collect
+    from alletra_onboard.domain.shared import EndpointCreds
 
     cli = _Cli(fail="showvvset")
-    monkeypatch.setattr(st, "make_array_cli", lambda creds: cli)
-    data = st.DocumentSteps(coord=None)._collect_asbuilt("10.0.0.1", "u", "p")
+    monkeypatch.setattr(collect, "make_array_cli", lambda creds: cli)
+    fields = collect.collect_array(EndpointCreds(host="10.0.0.1", username="u", password="p"), collect.CollectorClients())
+    data = AsBuiltSnapshot.model_validate(fields)
     assert "showvvset" in data.read_errors and "failed on purpose" in data.read_errors["showvvset"]
     assert data.showvlun_t.startswith("# showvlun -t")          # the reads after the failure still ran
     assert data.showvv_cpg.startswith("# showvv -showcols") and ",CPG," in data.showvv_cpg
@@ -352,12 +349,13 @@ def _handover_outputs(folder: str) -> dict[str, str]:
 
 def test_collect_reads_the_handover_reports_after_the_others_and_no_system_reporter(monkeypatch):
     """2026-11-19, the owner's decision: performance removed from the as-built, so no srstat* read is sent."""
-    from alletra_onboard.application.documents import handover
-    from alletra_onboard.application.documents import steps as st
+    from alletra_onboard.application.documents import collect, handover
+    from alletra_onboard.domain.shared import EndpointCreds
 
     cli = _Cli(outputs=_handover_outputs("VZ"))
-    monkeypatch.setattr(st, "make_array_cli", lambda creds: cli)
-    data = st.DocumentSteps(coord=None)._collect_asbuilt("10.0.0.1", "u", "p")
+    monkeypatch.setattr(collect, "make_array_cli", lambda creds: cli)
+    fields = collect.collect_array(EndpointCreds(host="10.0.0.1", username="u", password="p"), collect.CollectorClients())
+    data = AsBuiltSnapshot.model_validate(fields)
     assert cli.ran[-3:] == ["showdate", "showalert -d", "showsys -space"]   # after every existing read, in R3's order
     assert not any(c.startswith(("srstat", "stat", "setalert", "removealert")) for c in cli.ran)
     assert data.showalert_d.startswith("Id ") and "31 alerts" in data.showalert_d
@@ -369,8 +367,8 @@ def test_collect_reads_the_handover_reports_after_the_others_and_no_system_repor
 def test_a_refused_handover_read_lands_in_read_errors_and_the_others_still_read(monkeypatch):
     """SPEC-026 R8: an older OS, or the client, refuses one read; the rest of the section still reads."""
     from alletra_onboard.adapters.array.cli_client import ArrayCliError
-    from alletra_onboard.application.documents import handover
-    from alletra_onboard.application.documents import steps as st
+    from alletra_onboard.application.documents import collect, handover
+    from alletra_onboard.domain.shared import EndpointCreds
 
     class _Refusing(_Cli):
         def run(self, cmd, timeout=None):
@@ -380,8 +378,9 @@ def test_a_refused_handover_read_lands_in_read_errors_and_the_others_still_read(
             return super().run(cmd, timeout)
 
     cli = _Refusing(outputs=_handover_outputs("VZ"))
-    monkeypatch.setattr(st, "make_array_cli", lambda creds: cli)
-    data = st.DocumentSteps(coord=None)._collect_asbuilt("10.0.0.1", "u", "p")
+    monkeypatch.setattr(collect, "make_array_cli", lambda creds: cli)
+    fields = collect.collect_array(EndpointCreds(host="10.0.0.1", username="u", password="p"), collect.CollectorClients())
+    data = AsBuiltSnapshot.model_validate(fields)
     assert data.read_errors == {handover.SPACE: "ArrayCliError: Error: Invalid option -space"}
     assert data.showsys_space == "" and cli.ran[-3:] == [cmd for _a, cmd in handover.READS]   # the rest still ran
     reads = handover.read_from(data)
@@ -392,7 +391,7 @@ def test_a_refused_handover_read_lands_in_read_errors_and_the_others_still_read(
 def test_run_records_take_the_latest_event_of_each_type():
     from types import SimpleNamespace
 
-    from alletra_onboard.application.documents import steps as st
+    from alletra_onboard.application.documents import collect
 
     def ev(t, data, ts):
         return SimpleNamespace(event_type=t, data=data, created_at=ts)
@@ -408,8 +407,7 @@ def test_run_records_take_the_latest_event_of_each_type():
         ev("storage.paths.verified", {"verification": {"hosts": []}}, "t8"),
     ]
     coord = SimpleNamespace(list_events=lambda run_id: events, list_commands=lambda run_id, since=0: [])
-    data = AsBuiltData()
-    st.DocumentSteps(coord=coord)._run_records("r1", data)
+    data = AsBuiltSnapshot.model_validate(collect.collect_run_records(coord.list_events("r1"), coord.list_commands("r1")))
     assert data.zoning_plan == {"fabrics": [], "v": 2}
     assert data.zoning_report == {"proper": True}               # the later check wins, whichever type
     assert data.zoning_rendered == {"commands": {"F1": ["cfgsave"]}}
@@ -432,7 +430,7 @@ def test_zoning_section_says_the_check_ran_when_only_the_check_ran(tmp_path):
     said 'This run did not include the SAN zoning step.' — untrue."""
     report = {"proper": False, "zoned_hosts": ["10.132.30.136"], "unverified_hosts": ["10.132.30.47", "10.132.30.86"],
               "expected": [], "remediations": [], "notes": []}
-    out, _ = generate_asbuilt(_array_data(zoning_report=report), tmp_path / "checkonly.docx")
+    out, _ = _render(_array_data(zoning_report=report))
     _, text = _read(out)
     assert "did not include the SAN zoning step" not in text
     assert "The zoning check ran" in text and "no zoning plan was built" in text
@@ -445,20 +443,20 @@ def test_an_iscsi_host_is_never_called_zoned(tmp_path):
     iSCSI-only host on no fabric. The check puts a logged-in iSCSI host in its gate list (`zoned_hosts`)."""
     report = {"proper": True, "zoned_hosts": ["zz_is_eljr"], "unverified_hosts": [], "expected": [],
               "iscsi_hosts": {"zz_is_eljr": ["1:4:1"], "zz_is_new": []}, "remediations": [], "notes": []}
-    out, _ = generate_asbuilt(_array_data(zoning_report=report), tmp_path / "iscsi.docx")
+    out, _ = _render(_array_data(zoning_report=report))
     _, text = _read(out)
     assert "zoned on both fabrics: zz_is_eljr" not in text.lower()
     assert "iSCSI, no zoning needed: zz_is_eljr (logged in on 1:4:1)." in text
     assert "iSCSI, not logged in on the array yet, so nothing is exported to it: zz_is_new." in text
 
     fc_too = {**report, "zoned_hosts": ["10.132.30.136", "zz_is_eljr"], "proper": False}
-    out, _ = generate_asbuilt(_array_data(zoning_report=fc_too, zoning_plan=_zoning_plan()), tmp_path / "both.docx")
+    out, _ = _render(_array_data(zoning_report=fc_too, zoning_plan=_zoning_plan()))
     _, text = _read(out)
     assert "Zoning check on the array: zoned on both fabrics — 10.132.30.136. iSCSI, no zoning needed: zz_is_eljr" in text
 
 
 def test_compression_column_reads_yes_no_or_dash(tmp_path):
-    out, _ = generate_asbuilt(_array_data(), tmp_path / "compr.docx")
+    out, _ = _render(_array_data())
     doc, _ = _read(out)
     vols = _tables_by_header(doc)[("Volume", "Provisioning", "Dedup", "Compression", "Size (GiB)", "CPG", "Snapshots", "VV set")]
     by = {r[0]: r for r in vols}
@@ -472,21 +470,19 @@ def test_provisioning_record_ends_with_the_removal_set_unioned_across_applies(tm
     earlier = [{"kind": "vlun", "name": "v1 LUN 0 → set:hs", "command": "removevlun -f v1 0 set:hs"},
                {"kind": "volume", "name": "v1", "command": "removevv -f v1"},
                {"kind": "host", "name": "h2", "command": "removehost h2"}]          # duplicate across applies
-    out, _ = generate_asbuilt(_array_data(provisioning_result=result, provisioning_removals=earlier + result["removals"]),
-                              tmp_path / "removal.docx")
+    out, _ = _render(_array_data(provisioning_result=result, provisioning_removals=earlier + result["removals"]))
     _, text = _read(out)
     assert "To remove what this run created" in text
     i = text.index("removevlun -f v1 0 set:hs"); j = text.index("removevv -f v1"); k = text.index("removehost h2")
     assert i < j < k and text.count("removehost h2") == 1
-    out2, _ = generate_asbuilt(_array_data(provisioning_result={"outcomes": [], "error": None, "removals": []}),
-                               tmp_path / "noremoval.docx")
+    out2, _ = _render(_array_data(provisioning_result={"outcomes": [], "error": None, "removals": []}))
     assert "Nothing — this run created no objects." in _read(out2)[1]
 
 
 def test_run_records_union_removals_from_every_apply():
     from types import SimpleNamespace
 
-    from alletra_onboard.application.documents import steps as st
+    from alletra_onboard.application.documents import collect
 
     def ev(t, data, ts):
         return SimpleNamespace(event_type=t, data=data, created_at=ts)
@@ -495,8 +491,8 @@ def test_run_records_union_removals_from_every_apply():
         ev("storage.applied", {"result": {"outcomes": [], "removals": [{"kind": "volume", "name": "v1", "command": "removevv -f v1"}]}}, "t1"),
         ev("storage.applied", {"result": {"outcomes": [], "removals": [{"kind": "host", "name": "h2", "command": "removehost h2"}]}}, "t2"),
     ]
-    data = AsBuiltData()
-    st.DocumentSteps(coord=SimpleNamespace(list_events=lambda run_id: events, list_commands=lambda run_id, since=0: []))._run_records("r1", data)
+    coord = SimpleNamespace(list_events=lambda run_id: events, list_commands=lambda run_id, since=0: [])
+    data = AsBuiltSnapshot.model_validate(collect.collect_run_records(coord.list_events("r1"), coord.list_commands("r1")))
     assert [r["command"] for r in data.provisioning_removals] == ["removevv -f v1", "removehost h2"]
 
 
@@ -504,7 +500,7 @@ def test_run_records_include_the_removals_of_a_failed_apply():
     """SPEC-007 R6: what a failed apply made is undone like the rest; a retry calls those objects Exists."""
     from types import SimpleNamespace
 
-    from alletra_onboard.application.documents import steps as st
+    from alletra_onboard.application.documents import collect
 
     def ev(t, data, ts):
         return SimpleNamespace(event_type=t, data=data, created_at=ts)
@@ -514,27 +510,27 @@ def test_run_records_include_the_removals_of_a_failed_apply():
                                                "removals": [{"kind": "volume", "name": "v1", "command": "removevv -f v1"}]}}, "t1"),
         ev("storage.applied", {"result": {"outcomes": [], "removals": [{"kind": "volume", "name": "v2", "command": "removevv -f v2"}]}}, "t2"),
     ]
-    data = AsBuiltData()
-    st.DocumentSteps(coord=SimpleNamespace(list_events=lambda run_id: events, list_commands=lambda run_id, since=0: []))._run_records("r1", data)
+    coord = SimpleNamespace(list_events=lambda run_id: events, list_commands=lambda run_id, since=0: [])
+    data = AsBuiltSnapshot.model_validate(collect.collect_run_records(coord.list_events("r1"), coord.list_commands("r1")))
     assert [r["command"] for r in data.provisioning_removals] == ["removevv -f v1", "removevv -f v2"]
     assert data.provisioning_result["removals"][0]["command"] == "removevv -f v2"      # the newest apply's record
 
-    only_failed = AsBuiltData()     # a run whose one apply failed is not "a plan built but not applied"
-    st.DocumentSteps(coord=SimpleNamespace(list_events=lambda run_id: events[:1], list_commands=lambda run_id, since=0: []))._run_records("r1", only_failed)
+    coord_failed = SimpleNamespace(list_events=lambda run_id: events[:1], list_commands=lambda run_id, since=0: [])
+    only_failed = AsBuiltSnapshot.model_validate(collect.collect_run_records(coord_failed.list_events("r1"), coord_failed.list_commands("r1")))
     assert only_failed.provisioning_result["error"].startswith("Stopped while creating volume v2")
     assert [r["command"] for r in only_failed.provisioning_removals] == ["removevv -f v1"]
 
 
 def test_the_two_run_sections_share_a_page(tmp_path):
-    """A-4: a one-sentence zoning section owned a whole page because every Heading 1 starts one. The
-    first run section starts a page; the second flows on. Every other Heading 1 still breaks."""
-    out, _ = generate_asbuilt(_array_data(), tmp_path / "pages.docx")
+    """Change record starts a new page and its Heading 2 subsections share pages cleanly."""
+    out, _ = _render(_array_data())
     doc, _ = _read(out)
     h1 = {p.text.strip(): p for p in doc.paragraphs if p.style.name == "Heading 1"}
-    assert h1["SAN zoning designed in this run"].paragraph_format.page_break_before is True
-    assert h1["Provisioning performed in this run"].paragraph_format.page_break_before is not True
-    assert h1["Hosts and host sets"].paragraph_format.page_break_before is True
-    assert h1["Presentations"].paragraph_format.page_break_before is True
+    h2 = {p.text.strip(): p for p in doc.paragraphs if p.style.name == "Heading 2"}
+    assert h1["Storage provisioning"].paragraph_format.page_break_before is True
+    assert h1["Change record"].paragraph_format.page_break_before is True
+    assert h2["SAN zoning designed in this run"].paragraph_format.page_break_before is not True
+    assert h2["Provisioning performed in this run"].paragraph_format.page_break_before is not True
 
 
 # ------------------------------------------------------------------ ADR 0026 — device fingerprints
@@ -558,9 +554,10 @@ def test_device_fingerprints_are_listed_for_the_customer_to_compare(tmp_path):
                   trusted_at=at, refused=ssh("SHA256:otherkey"), refused_at=at),
     ]
     devices = [DevicePinInfo.of(p).model_dump(mode="json") for p in pins]
-    out, _ = generate_asbuilt(_array_data(trusted_devices=devices), tmp_path / "fingerprints.docx")
+    out, _ = _render(_array_data(trusted_devices=devices))
     doc, _text = _read(out)
-    assert ("Heading 1", "Device fingerprints") in _headings(doc)
+    assert ("Heading 1", "Change record") in _headings(doc)
+    assert ("Heading 2", "Device fingerprints") in _headings(doc)
     rows = _tables_by_header(doc)[("Device", "Address", "Key", "SHA-256 fingerprint", "Trusted")]
     assert rows == [
         ["Array", "10.0.0.5", "SSH host key (ssh-ed25519)", "SHA256:arraykey", "First contact, 2026-11-17 10:31 UTC"],
@@ -571,6 +568,6 @@ def test_device_fingerprints_are_listed_for_the_customer_to_compare(tmp_path):
 
 
 def test_no_device_fingerprints_section_when_the_run_reached_no_device(tmp_path):
-    out, _ = generate_asbuilt(_array_data(), tmp_path / "nofingerprints.docx")
+    out, _ = _render(_array_data())
     doc, _text = _read(out)
     assert ("Heading 1", "Device fingerprints") not in _headings(doc)

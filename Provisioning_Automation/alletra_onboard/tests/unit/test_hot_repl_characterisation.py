@@ -4,6 +4,7 @@ plus regressions for the four review findings on arch/hot-repl."""
 from __future__ import annotations
 
 import dataclasses
+import io
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -12,13 +13,14 @@ import docx
 from docx.oxml.ns import qn
 from pydantic import BaseModel
 
-from alletra_onboard.application.documents import steps as doc_steps
-from alletra_onboard.application.documents.asbuilt import AsBuiltData, generate_asbuilt
+from alletra_onboard.application.documents.compose import render_document
+from alletra_onboard.application.documents.snapshot import AsBuiltSnapshot
 from alletra_onboard.application.replication import failover as rc_failover
 from alletra_onboard.application.replication.plan import build_plan
 from alletra_onboard.application.replication.plan_check import GROUP_LIMIT, check
 from alletra_onboard.application.replication.read import parse_showrcopy_detail
 from alletra_onboard.domain.approval import Approval
+from alletra_onboard.domain.asbuilt import documents_for
 from alletra_onboard.domain.errors import ArrayCliError
 from alletra_onboard.domain.replication import (
     DR_ACTION_FAILOVER,
@@ -33,6 +35,7 @@ from alletra_onboard.domain.replication import (
     ReplicationArrayView,
 )
 from alletra_onboard.domain.shared import EndpointCreds
+from alletra_onboard.domain.workflow import RunMode
 from tests.unit import test_asbuilt_replication as ab_rc
 from tests.unit import test_replication_failover as fo
 from tests.unit import test_replication_plan as rc_pair
@@ -41,8 +44,8 @@ FIX = Path(__file__).resolve().parents[1] / "fixtures"
 RCIP = FIX / "rcip_pair"
 
 
-def _read_docx(path: Path) -> tuple[dict[tuple[str, ...], list[list[str]]], str]:
-    doc = docx.Document(str(path))
+def _read_docx(src: Path | bytes) -> tuple[dict[tuple[str, ...], list[list[str]]], str]:
+    doc = docx.Document(io.BytesIO(src)) if isinstance(src, bytes) else docx.Document(str(src))
     tables: dict[tuple[str, ...], list[list[str]]] = {}
     for tbl in doc.tables:
         rows = [[cell.text.strip() for cell in row.cells] for row in tbl.rows]
@@ -624,8 +627,8 @@ def test_asbuilt_missing_group_snapshot_cpgs_and_apply_error_text(tmp_path: Path
         replication_peer=b_sync.model_copy(update={"vvsets": {}}),
         replication_details={"zz_rc_vvs_rcg": primera_detail},
     )
-    out, _warnings = generate_asbuilt(data, tmp_path / "rc_edges.docx")
-    tables, text = _read_docx(out)
+    raw, _warnings = render_document(documents_for(RunMode.REPLICATE, [])[-1], data)
+    tables, text = _read_docx(raw)
     groups = tables[("Group", "Mode", "RPO / period", "Policies", "Role here", "Role on peer", "Status", "Peer volume set")]
     missing_row = next(r for r in groups if r[0] == "zz_rc_test_rcg")
     assert missing_row[4] == "not on the array now"
@@ -638,6 +641,8 @@ def test_asbuilt_missing_group_snapshot_cpgs_and_apply_error_text(tmp_path: Path
 # ------------------------------------------------------------------ 4. documents/steps.py (_run_records)
 
 def test_blocking_4_run_records_writes_none_string_for_none_created_at():
+    from alletra_onboard.application.documents import collect
+
     def ev(etype: str, data: dict[str, Any]) -> SimpleNamespace:
         return SimpleNamespace(event_type=etype, data=data, created_at=None)
 
@@ -647,9 +652,8 @@ def test_blocking_4_run_records_writes_none_string_for_none_created_at():
         ev("replication.applied", {"result": {"outcomes": [], "removals_a": ["a2", "dup"], "removals_b": ["b2", "b1"]}}),
         ev("snapshots.applied", {"result": {"outcomes": []}}),
     ]
-    data = AsBuiltData()
     coord = SimpleNamespace(list_events=lambda _id: events, list_commands=lambda _id: [])
-    doc_steps.DocumentSteps(coord=coord)._run_records("r1", data)
+    data = AsBuiltSnapshot.model_validate(collect.collect_run_records(coord.list_events("r1"), coord.list_commands("r1")))
     assert data.provisioning_applied_at == "None"
     assert data.replication_applied_at == "None"
     assert data.snapshots_applied_at == "None"

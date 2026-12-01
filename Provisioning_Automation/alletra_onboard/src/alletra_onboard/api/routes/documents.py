@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException, Response
 from alletra_onboard.api.routes.common import get_run_or_404, start_step
 from alletra_onboard.api.schemas import AsBuiltStepRequest, RunResponse, VerifyStepRequest
 from alletra_onboard.application.service import OnboardingService
+from alletra_onboard.domain.asbuilt import DocumentKind
 
 
 def build_documents_router(service: OnboardingService) -> APIRouter:
@@ -47,6 +48,29 @@ def build_documents_router(service: OnboardingService) -> APIRouter:
             content=data,
             media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             headers={"Content-Disposition": f'attachment; filename="as-built-{serial}.docx"'},
+        )
+
+    @router.get("/runs/{run_id}/asbuilt/{kind}/download")
+    async def download_asbuilt_kind(run_id: str, kind: str) -> Response:
+        run = get_run_or_404(service, run_id)
+        try:
+            doc_kind = DocumentKind(kind)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Unknown as-built document kind: {kind!r}.",
+            ) from exc
+        data = service.get_asbuilt(run_id, doc_kind)
+        if data is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"No '{doc_kind.value}' as-built document was generated for this run.",
+            )
+        serial = run.serial_number
+        return Response(
+            content=data,
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers={"Content-Disposition": f'attachment; filename="as-built-{serial}-{doc_kind.value}.docx"'},
         )
 
     @router.post("/runs/{run_id}/complete", response_model=RunResponse)

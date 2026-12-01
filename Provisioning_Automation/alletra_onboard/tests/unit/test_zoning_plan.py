@@ -729,11 +729,13 @@ def _rack13_intent():
 
 
 def test_rack13_parsers_read_switch_and_fabric_identity():
-    name, domain = zp.parse_switchshow((_R13 / "F1_switchshow.txt").read_text())
-    assert (name, domain) == ("SAN6700R13U38", 1)
-    fabric, switches = zp.parse_fabricshow((_R13 / "F2_fabricshow.txt").read_text())
-    assert fabric == "Training_Lab_Rack11"
-    assert switches == {2: "SAN6700R13U40", 32: "SAN1624ZR12U40"}
+    from alletra_onboard.domain.fabric_parse import parse_fabricshow, parse_switchshow
+
+    sw = parse_switchshow((_R13 / "F1_switchshow.txt").read_text())
+    assert (sw.name, sw.domain) == ("SAN6700R13U38", 1)
+    fab = parse_fabricshow((_R13 / "F2_fabricshow.txt").read_text())
+    assert fab.fabric_name == "Training_Lab_Rack11"
+    assert {d: s.name for d, s in fab.by_domain.items()} == {2: "SAN6700R13U40", 32: "SAN1624ZR12U40"}
     domains = zp.parse_nscam_domains((_R13 / "F2_nscamshow.txt").read_text())
     assert domains["51402EC02089CC38"] == 32                 # .86's HBA is on the remote switch
 

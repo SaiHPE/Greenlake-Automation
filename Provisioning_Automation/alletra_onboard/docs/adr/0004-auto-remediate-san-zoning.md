@@ -199,8 +199,8 @@ tool can't discover — site, rack, U-location).
 
 **What the operator types (the interface's editable cells):** the alias NAME for any WWPN that doesn't
 already have one:
-- host HBA port → `<Site>_<Device>_<Rack>_<ULoc>_HBA_<n>_Port_<n>` (e.g. `EPC1-ESX-01_R109U17_HBA_1_Port_2`)
-- array port    → `<Site>_<STGDevice>_<Rack><ULoc>_N<node>S<slot>P<port>` (e.g. `EPC2-STG-01_R619U14_N0S3P1`)
+- host HBA port → `<Site>_<Device>_<Rack>_<ULoc>_HBA_<n>_Port_<n>` (e.g. `LAB-ESX-01_R13U17_HBA_1_Port_2`)
+- array port    → `<Site>_<STGDevice>_<Rack><ULoc>_N<node>S<slot>P<port>` (e.g. `LAB-STG-01_R13U14_N0S3P1`)
 
 An existing alias is shown and **reused**, never re-created.
 

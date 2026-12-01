@@ -313,6 +313,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runs/{run_id}/asbuilt/{kind}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Asbuilt Kind */
+        get: operations["download_asbuilt_kind_runs__run_id__asbuilt__kind__download_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/runs/{run_id}/cloudinit": {
         parameters: {
             query?: never;
@@ -1188,6 +1205,11 @@ export interface components {
             addresses?: {
                 [key: string]: string;
             };
+            /**
+             * Host Id
+             * @default
+             */
+            host_id: string;
             /** Iqns */
             iqns?: {
                 [key: string]: string[];
@@ -1350,10 +1372,26 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /**
+         * AsBuiltDocument
+         * @description One generated as-built document (stage or Full), SPEC-032 R13.
+         */
+        AsBuiltDocument: {
+            /** File Name */
+            file_name: string;
+            /** Kind */
+            kind: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Title */
+            title: string;
+        };
         /** AsBuiltResultData */
         AsBuiltResultData: {
             /** Customer */
             customer: string;
+            /** Documents */
+            documents?: components["schemas"]["AsBuiltDocument"][];
             handover?: components["schemas"]["HandoverStatus"] | null;
             /** Name */
             name: string;
@@ -6553,6 +6591,38 @@ export interface operations {
             header?: never;
             path: {
                 run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_asbuilt_kind_runs__run_id__asbuilt__kind__download_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                kind: string;
             };
             cookie?: never;
         };

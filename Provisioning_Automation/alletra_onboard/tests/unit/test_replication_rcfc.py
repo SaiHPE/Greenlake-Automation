@@ -386,8 +386,10 @@ def test_groups_plan_apply_and_verify_over_fibre_channel_make_the_same_calls_as_
 
 # ------------------------------------------------------------------ R7: the as-built
 
-def test_the_as_built_names_the_fc_links_the_transport_and_says_the_latency_was_typed(tmp_path):
-    from alletra_onboard.application.documents.asbuilt import generate_asbuilt
+def test_the_as_built_names_the_fc_links_the_transport_and_says_the_latency_was_typed():
+    from alletra_onboard.application.documents.compose import render_document
+    from alletra_onboard.domain.asbuilt import documents_for
+    from alletra_onboard.domain.workflow import RunMode
     from tests.unit import test_asbuilt_replication as doc_tests
 
     a, b = _working_fc_pair()
@@ -396,10 +398,12 @@ def test_the_as_built_names_the_fc_links_the_transport_and_says_the_latency_was_
             "chose to continue.")
     tab = {"peer_host": "b", "failover_test": False, "rtt_ms": 11.0,
            "rows": [{"vvset": "HS", "mode": "async", "rpo_minutes": 10, "peer_cpg": "SSD_r6"}]}
-    out, _ = generate_asbuilt(doc_tests._data(replication_tab=tab, replication_primary=a, replication_peer=b,
-                                              replication_result={"outcomes": [], "notes": [note]}),
-                              tmp_path / "fc.docx")
-    doc, text = doc_tests._read(out)
+    raw, _ = render_document(
+        documents_for(RunMode.REPLICATE, [])[-1],
+        doc_tests._data(replication_tab=tab, replication_primary=a, replication_peer=b,
+                        replication_result={"outcomes": [], "notes": [note]}),
+    )
+    doc, text = doc_tests._read(raw)
     tables = doc_tests._tables(doc)
     assert tables[("Array", "Serial", "OS", "Remote Copy", "Replication ports")] == [
         ["This array: SiteA", "SA", "10.5.60", "Started, Normal", "0:3:3 → 20330002AC0000B2; 1:3:3 → 21330002AC0000B2"],

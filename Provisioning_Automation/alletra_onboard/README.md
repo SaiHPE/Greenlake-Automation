@@ -403,8 +403,11 @@ the app's step registry, so it is always current).
    back; *Check snapshots* reads them again at any time. Live-verified on rack13-ARCUS (OS 10.6.0);
    checks on a DSCC-managed array are still pending.
 7. **Verify configuration** and **As-built document** — read-only: the array's settings against
-   what was onboarded, its status check, and the Word document for the hand-over. The document also
-   records the array's status at handover: its new alerts (each Major or worse is listed under
+   what was onboarded, its status check, and the Word documents for hand-over. One stage document
+   is generated for each stage selected in the run (Initialisation, Discovery and SAN zoning,
+   Storage provisioning, Replication) alongside the Full as-built document (which appends the run's
+   change record); download each from the *As-built* or *Finish* screen. The documents also
+   record the array's status at handover: its new alerts (each Major or worse is listed under
    *Check before sending*) and capacity in use; the page shows the alerts in short. **Finish** collects the documents and the run's timeline.
    On an array with File ports (OS 10.5 or later), *Discovery* shows a **File service** section
    (the service on each node, the File ports, file systems, and shares with their clients),

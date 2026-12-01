@@ -270,12 +270,23 @@ An NFS export of a folder in a file system, served on one File port, mounted as
 _Avoid_: "view" (the provisional word before the file research; on a B10000 the word is *share*).
 
 **As-built (document)**:
-The per-deployment record produced as the **final step** — the array's *actual initialised
-configuration* (identity, hardware, capacity, network, inventory, health), read **read-only** from the
-array's own `show*` / `checkhealth` and rendered into HPE's Word template (its cover page, HPE Graphik
-fonts, and Table 01 preserved). An engagement **deliverable**, not a live monitoring view.
+The per-deployment record produced as the **final step** — the array's and fabrics' *actual
+configured state*, read **read-only** once into an `AsBuiltSnapshot` and rendered into HPE's Word
+template (its cover page, HPE Graphik fonts, and Table 01 preserved). An engagement **deliverable**,
+not a live monitoring view.
 _Avoid_: confusing it with **Post-init verification** (that *checks* the config against the sheet; the
-as-built *documents* what the array actually has).
+as-built *documents* what the devices actually have).
+
+**Stage document**:
+A customer hand-over Word document covering only the configured state of one deployment stage
+(Initialisation, Discovery and SAN zoning, Storage provisioning, or Replication), produced alongside
+the **Full** as-built document (which adds the run's *Change record* appendix). See SPEC-032 and
+ADR 0034.
+
+**Chapter**:
+One self-contained section of an as-built document (for example `front_matter`, `fabric`, `zoning`,
+`provisioning`, `change_record`) mapped from `StepDef` in `domain/workflow.py` and rendered from the
+run's `AsBuiltSnapshot` without further device I/O. See ADR 0034.
 
 **Approval**:
 An in-memory, single-use token (`domain/approval.py`, `Approval`) issued only by `RunCoordinator`

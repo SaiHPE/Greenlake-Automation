@@ -1458,27 +1458,32 @@ def test_the_peer_block_renders_zones_named_by_the_peer_alias_and_the_source_ali
 def test_the_as_built_documents_the_peer_ports_how_they_were_set_their_zones_and_their_undo(tmp_path):
     """Built from model objects: the plan and the read after the paste on rack13's 0:3:2 and 1:3:2, and the
     array read when the document is made from E18U31's own reads (2026-11-17, its peer ports 0:3:2, 1:3:2)."""
+    import io
+
     import docx
     from docx.oxml.ns import qn
 
-    from alletra_onboard.application.documents.asbuilt import AsBuiltData, generate_asbuilt
+    from alletra_onboard.application.documents.compose import render_document
+    from alletra_onboard.application.documents.snapshot import AsBuiltSnapshot
     from alletra_onboard.application.provisioning.peer_ports import (
         plan_peer_ports,
         read_back_peer_ports,
     )
+    from alletra_onboard.domain.asbuilt import documents_for
+    from alletra_onboard.domain.workflow import RunMode
 
     view = _rack13_now()
     plan = plan_peer_ports(_intent("0:3:2", "1:3:2"), view)
     result = read_back_peer_ports(plan, before=view, after=_after(view, "0:3:2", "1:3:2"))
-    data = AsBuiltData(
+    data = AsBuiltSnapshot(
         name="DHCI_B10K", showport=_text(E18U31 / "showport.txt"), showport_par=_text(E18U31_SHOWPORT_PAR),
         showport_peer=_text(E18U31_SHOWPORT_PEER),
         peer_ports_rows=[{"nsp": "0:3:2", "source_wwpns": [_SRC_032]}, {"nsp": "1:3:2", "source_wwpns": [_SRC_132]}],
         peer_ports_plan=plan.model_dump(mode="json"), peer_ports_result=result.model_dump(mode="json"),
         zoning_rendered={"peer_commands": {"F2": ['zonecreate "a_PEER_b","a_PEER;b"', "cfgenable F2_CFG"]}},
     )
-    out, warnings = generate_asbuilt(data, tmp_path / "asbuilt.docx")
-    doc = docx.Document(str(out))
+    raw, warnings = render_document(documents_for(RunMode.PROVISION_ONLY, [])[-1], data)
+    doc = docx.Document(io.BytesIO(raw))
     text = "".join(t.text or "" for t in doc.element.body.iter(qn("w:t")))
     assert "Peer ports" in [p.text for p in doc.paragraphs if p.style.name == "Heading 1"]
     table = next([[c.text.strip() for c in r.cells] for r in t.rows] for t in doc.tables
@@ -1490,18 +1495,23 @@ def test_the_as_built_documents_the_peer_ports_how_they_were_set_their_zones_and
     assert not [w for w in warnings if "Peer ports" in w]
 
 
-def test_the_as_built_says_printed_not_pasted_when_no_read_saw_a_port_change(tmp_path):
+def test_the_as_built_says_printed_not_pasted_when_no_read_saw_a_port_change():
+    import io
+
     import docx
     from docx.oxml.ns import qn
 
-    from alletra_onboard.application.documents.asbuilt import AsBuiltData, generate_asbuilt
+    from alletra_onboard.application.documents.compose import render_document
+    from alletra_onboard.application.documents.snapshot import AsBuiltSnapshot
     from alletra_onboard.application.provisioning.peer_ports import plan_peer_ports
+    from alletra_onboard.domain.asbuilt import documents_for
+    from alletra_onboard.domain.workflow import RunMode
 
     plan = plan_peer_ports(_intent("0:3:2", "1:3:2"), _rack13_now())
-    data = AsBuiltData(name="rack13-ARCUS", showport=_text(RACK13 / "showport.txt"), showport_par=_text(RACK13 / "showport_par.txt"),
+    data = AsBuiltSnapshot(name="rack13-ARCUS", showport=_text(RACK13 / "showport.txt"), showport_par=_text(RACK13 / "showport_par.txt"),
                        peer_ports_rows=[{"nsp": "0:3:2"}, {"nsp": "1:3:2"}], peer_ports_plan=plan.model_dump(mode="json"))
-    out, _ = generate_asbuilt(data, tmp_path / "asbuilt.docx")
-    text = "".join(t.text or "" for t in docx.Document(str(out)).element.body.iter(qn("w:t")))
+    raw, _ = render_document(documents_for(RunMode.PROVISION_ONLY, [])[-1], data)
+    text = "".join(t.text or "" for t in docx.Document(io.BytesIO(raw)).element.body.iter(qn("w:t")))
     assert "for a consultant to paste; no port change was seen on the array in this run." in text
     assert "a consultant pasted them" not in text
 
@@ -1509,28 +1519,32 @@ def test_the_as_built_says_printed_not_pasted_when_no_read_saw_a_port_change(tmp
 def test_the_run_records_keep_the_last_plan_that_set_ports_and_the_last_read_after_the_paste():
     from types import SimpleNamespace
 
-    from alletra_onboard.application.documents import steps as st
-    from alletra_onboard.application.documents.asbuilt import AsBuiltData
+    from alletra_onboard.application.documents import collect
+    from alletra_onboard.application.documents.snapshot import AsBuiltSnapshot
 
     setting = {"actions": [{"nsp": "0:3:2", "state": "create", "commands": ["controlport offline 0:3:2"]}]}
     done = {"actions": [{"nsp": "0:3:2", "state": "exists"}]}
     result = {"changed": ["0:3:2"], "removals": ["controlport rst 0:3:2"], "error": None, "sentences": []}
     events = [SimpleNamespace(event_type="ports.previewed", data={"peer": {"plan": setting}}, created_at="t1"),
               SimpleNamespace(event_type="ports.completed", data={"peer": {"plan": done, "result": result}}, created_at="t2")]
-    data = AsBuiltData()
     coord = SimpleNamespace(list_events=lambda run_id: events, list_commands=lambda run_id, since=0: [])
-    st.DocumentSteps(coord=coord)._run_records("r1", data)
+    data = AsBuiltSnapshot.model_validate(collect.collect_run_records(coord.list_events("r1"), coord.list_commands("r1")))
     assert data.peer_ports_plan == setting and data.peer_ports_result == result
-    assert ("showport_peer", "showport -peer") in st.DocumentSteps._ASBUILT_LISTINGS
+    assert ("showport_peer", "showport -peer") in collect.ASBUILT_LISTINGS
 
 
-def test_the_as_built_has_no_peer_ports_section_without_the_tab(tmp_path):
+def test_the_as_built_has_no_peer_ports_section_without_the_tab():
+    import io
+
     import docx
 
-    from alletra_onboard.application.documents.asbuilt import AsBuiltData, generate_asbuilt
+    from alletra_onboard.application.documents.compose import render_document
+    from alletra_onboard.application.documents.snapshot import AsBuiltSnapshot
+    from alletra_onboard.domain.asbuilt import documents_for
+    from alletra_onboard.domain.workflow import RunMode
 
-    out, _ = generate_asbuilt(AsBuiltData(name="x", showport=_text(E18U31 / "showport.txt")), tmp_path / "a.docx")
-    assert "Peer ports" not in [p.text for p in docx.Document(str(out)).paragraphs if p.style.name == "Heading 1"]
+    raw, _ = render_document(documents_for(RunMode.PROVISION_ONLY, [])[-1], AsBuiltSnapshot(name="x", showport=_text(E18U31 / "showport.txt")))
+    assert "Peer ports" not in [p.text for p in docx.Document(io.BytesIO(raw)).paragraphs if p.style.name == "Heading 1"]
 
 
 # ------------------------------------------------------------------ R8: the step

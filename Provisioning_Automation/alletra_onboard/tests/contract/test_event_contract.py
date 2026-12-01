@@ -108,11 +108,11 @@ def test_no_data_forbids_extra_fields():
 
 def test_schema_names_are_unambiguous_and_snapshot_state_is_narrow(tmp_path):
     """The events payload is named AsBuiltResultData so it never clashes with the documents asbuilt
-    AsBuiltData dataclass; PlainEvent replaces placeholder NoEvent; SnapshotAction.state matches only
+    AsBuiltSnapshot dataclass; PlainEvent replaces placeholder NoEvent; SnapshotAction.state matches only
     the three states the snapshot planner emits; and documented-only routes name their models."""
     spec = create_app(_service(tmp_path)).openapi()
     schemas = spec["components"]["schemas"]
-    assert "AsBuiltData" not in schemas
+    assert "AsBuiltSnapshot" not in schemas
     assert "AsBuiltResultData" in schemas
     assert "NoEvent" not in schemas
     assert "PlainEvent" in schemas

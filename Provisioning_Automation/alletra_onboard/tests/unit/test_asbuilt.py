@@ -1,11 +1,24 @@
+import io
+
 import docx
 from docx.oxml.ns import qn
 
-from alletra_onboard.application.documents.asbuilt import (
-    AsBuiltData,
+from alletra_onboard.application.documents.compose import (
+    _text_parts,
     default_template,
-    generate_asbuilt,
+    render_document,
 )
+from alletra_onboard.application.documents.snapshot import AsBuiltSnapshot
+from alletra_onboard.domain.asbuilt import documents_for
+from alletra_onboard.domain.workflow import RunMode
+
+
+def _render_init(snapshot: AsBuiltSnapshot):
+    plan = documents_for(RunMode.FULL_ONBOARDING, [])[0]
+    raw, warnings = render_document(plan, snapshot)
+    doc = docx.Document(io.BytesIO(raw))
+    text = "".join(t.text or "" for t in doc.element.body.iter(qn("w:t")))
+    return doc, text, warnings
 
 _CHECKHEALTH = (
     "Checking alert\n"
@@ -31,7 +44,7 @@ _INVENTORY = (  # showinventory -csvtable output
     "0,1:1,normal,SAMSUNG\n"
 )
 
-_SAMPLE = AsBuiltData(
+_SAMPLE = AsBuiltSnapshot(
     customer="ACME Corp", site="Bengaluru DC1",
     application_workload="VMware vSphere cluster",
     purpose="primary datastore for the vault zone",
@@ -45,27 +58,20 @@ _SAMPLE = AsBuiltData(
 )
 
 
-def _read(path):
-    doc = docx.Document(str(path))
-    text = "".join(t.text or "" for t in doc.element.body.iter(qn("w:t")))
-    return doc, text
-
-
 def test_default_template_is_the_bundled_block_storage_docx():
     t = default_template()
     assert t is not None and t.name == "asbuilt_template.docx" and t.is_file()
 
 
-def test_generate_fills_cover_table01_and_renders_checkhealth_tables(tmp_path):
-    out, warnings = generate_asbuilt(_SAMPLE, tmp_path / "asbuilt.docx")
-    doc, text = _read(out)
+def test_generate_fills_cover_table01_and_renders_checkhealth_tables():
+    doc, text, warnings = _render_init(_SAMPLE)
 
     # cover-page customer name replaced
     assert "ACME Corp" in text and "<Customer Name>" not in text
     assert warnings == [], warnings          # a fully-supplied deployment warns about nothing
 
-    # Table 01 (the template's own table) filled by label
-    t01 = {r.cells[0].text.strip(): r.cells[1].text.strip() for r in doc.tables[0].rows}
+    # Table 01 (the template's own table; doc.tables[0] is Document revision history)
+    t01 = {r.cells[0].text.strip(): r.cells[1].text.strip() for r in doc.tables[1].rows}
     assert t01["Serial No"] == "SGHD45FF0Y"
     assert t01["InServ IP Address"] == "10.64.154.225"
     assert t01["Cache(GB)"].startswith("503 GiB")
@@ -84,21 +90,19 @@ def test_generate_fills_cover_table01_and_renders_checkhealth_tables(tmp_path):
     assert "Executive Summary" in text and "HPE InfoSight" in text
 
 
-def test_generate_leaves_placeholder_when_no_customer(tmp_path):
-    out, warnings = generate_asbuilt(AsBuiltData(serial_no="SGH123"), tmp_path / "no_cust.docx")
-    _doc, text = _read(out)
+def test_generate_leaves_placeholder_when_no_customer():
+    _doc, text, warnings = _render_init(AsBuiltSnapshot(serial_no="SGH123"))
     assert "<Customer Name>" in text  # untouched when the operator gives no customer
     assert any("Placeholders are still unfilled" in w for w in warnings)
     assert any("<Customer Name>" in w for w in warnings)
 
 
-def test_every_narrative_placeholder_is_filled(tmp_path):
+def test_every_narrative_placeholder_is_filled():
     """The 2026-08-17 template puts four operator-supplied values in prose, and spells the customer
     THREE ways — <Customer name> in Executive Summary, <Customer Name> in Introduction and
     Environment Overview. An exact-match replace shipped a literal placeholder in the opening
     paragraph of the document handed to the customer."""
-    out, warnings = generate_asbuilt(_SAMPLE, tmp_path / "narrative.docx")
-    _doc, text = _read(out)
+    _doc, text, warnings = _render_init(_SAMPLE)
 
     for value in ("ACME Corp", "Bengaluru DC1", "VMware vSphere cluster",
                   "primary datastore for the vault zone"):
@@ -109,14 +113,10 @@ def test_every_narrative_placeholder_is_filled(tmp_path):
 
 def _all_text(doc):
     """Body + headers/footers — what the reader actually sees on every page."""
-    from docx.oxml.ns import qn as _qn
-
-    from alletra_onboard.application.documents.asbuilt import _text_parts
-
-    return "".join(t.text or "" for part in _text_parts(doc) for t in part.iter(_qn("w:t")))
+    return "".join(t.text or "" for part in _text_parts(doc) for t in part.iter(qn("w:t")))
 
 
-def test_host_ports_row_is_not_in_the_template_or_the_document(tmp_path):
+def test_host_ports_row_is_not_in_the_template_or_the_document():
     """"Host Ports" was REMOVED from the bundled template (2026-08-18, operator decision).
 
     It rendered the port STATES — e.g. "8 x 32Gbps FC target; ready: 0:3:1, 0:3:2, 1:3:1, 1:3:2;
@@ -133,20 +133,18 @@ def test_host_ports_row_is_not_in_the_template_or_the_document(tmp_path):
     assert "host ports" not in labels, f"the template reinstated the row: {labels}"
     assert len(labels) == 16
 
-    out, _warnings = generate_asbuilt(_SAMPLE, tmp_path / "no_ports.docx")
-    _doc, text = _read(out)
+    _doc, text, _warnings = _render_init(_SAMPLE)
     assert "Host Ports" not in text
     assert "8 x 32Gbps FC target" not in text          # the value must not surface anywhere else
 
 
-def test_customer_name_is_filled_in_the_running_header_and_footer(tmp_path):
+def test_customer_name_is_filled_in_the_running_header_and_footer():
     """MEASURED on the template: the running header is
     '<Customer Name> HPE GreenLake for Block … Technical Whitepaper' and the footer carries
     '<CustomerName>' — a FOURTH spelling, with no space. Word keeps both in separate XML parts, so
     walking doc.element.body left a raw placeholder on every page after the cover.
     """
-    out, warnings = generate_asbuilt(_SAMPLE, tmp_path / "hdr.docx")
-    doc = docx.Document(str(out))
+    doc, _text, warnings = _render_init(_SAMPLE)
 
     header = "".join(
         t.text or "" for s in doc.sections for t in s.header._element.iter(qn("w:t"))
@@ -163,30 +161,28 @@ def test_customer_name_is_filled_in_the_running_header_and_footer(tmp_path):
 
 def test_spelling_variants_of_one_field_all_fill():
     """Four spellings of the same field across cover, body, header and footer."""
-    from alletra_onboard.application.documents.asbuilt import _FIELD_BY_KEY, _placeholder_key
+    from alletra_onboard.application.documents.compose import _FIELD_BY_KEY, _placeholder_key
 
     for spelling in ("<Customer Name>", "<Customer name>", "<CustomerName>", "<customer  name>"):
         assert _FIELD_BY_KEY.get(_placeholder_key(spelling)) == "customer", spelling
 
 
-def test_remaining_placeholders_sees_headers_and_split_runs(tmp_path):
+def test_remaining_placeholders_sees_headers_and_split_runs():
     """An unfilled placeholder in a header must be WARNED about, not silently shipped."""
-    out, warnings = generate_asbuilt(AsBuiltData(serial_no="SGH123"), tmp_path / "empty.docx")
-    doc = docx.Document(str(out))
+    doc, _text, warnings = _render_init(AsBuiltSnapshot(serial_no="SGH123"))
     header = "".join(t.text or "" for s in doc.sections for t in s.header._element.iter(qn("w:t")))
 
     assert "<" in header                                   # nothing to fill it with
     assert any("Placeholders are still unfilled" in w for w in warnings)
 
 
-def test_every_top_level_section_starts_on_a_new_page(tmp_path):
+def test_every_top_level_section_starts_on_a_new_page():
     """The template has exactly ONE explicit page break; every other Heading 1 flowed inline, so
     the generated tables pushed later headings into the middle of a page. SPEC-012 R3 (A-4): the
     second RUN section flows on from the first — the one exception, stated in `_FLOWS_ON`."""
-    from alletra_onboard.application.documents.asbuilt import _FLOWS_ON
+    from alletra_onboard.application.documents.compose import _FLOWS_ON
 
-    out, _warnings = generate_asbuilt(_SAMPLE, tmp_path / "breaks.docx")
-    doc = docx.Document(str(out))
+    doc, _text, _warnings = _render_init(_SAMPLE)
 
     h1 = [p for p in doc.paragraphs if (p.style.name or "").lower() == "heading 1"]
     assert len(h1) >= 6
@@ -199,10 +195,9 @@ def test_every_top_level_section_starts_on_a_new_page(tmp_path):
         assert para.paragraph_format.keep_with_next, f"heading can be stranded: {para.text!r}"
 
 
-def test_generated_table_rows_do_not_split_across_pages(tmp_path):
+def test_generated_table_rows_do_not_split_across_pages():
     """A long inventory/health table must break BETWEEN rows, not through one."""
-    out, _warnings = generate_asbuilt(_SAMPLE, tmp_path / "rows.docx")
-    doc = docx.Document(str(out))
+    doc, _text, _warnings = _render_init(_SAMPLE)
 
     generated = [t for t in doc.tables if "Component" in t.rows[0].cells[0].text or
                  "Cage" in t.rows[0].cells[0].text or "Id" in t.rows[0].cells[0].text]
@@ -215,12 +210,11 @@ def test_generated_table_rows_do_not_split_across_pages(tmp_path):
         assert header_trPr.find(qn("w:tblHeader")) is not None   # repeats on every page
 
 
-def test_inventory_section_is_found_despite_the_heading_rename(tmp_path):
+def test_inventory_section_is_found_despite_the_heading_rename():
     """REGRESSION: the heading was matched with `== "alletra inventory"`. HPE renamed it to
     "HPE GreenLake for Block hardware Inventory", so the anchor missed and the ENTIRE hardware
     inventory was dropped from the document — with no error, no warning, and a saved .docx."""
-    out, warnings = generate_asbuilt(_SAMPLE, tmp_path / "inv.docx")
-    doc, text = _read(out)
+    doc, text, warnings = _render_init(_SAMPLE)
 
     assert "HPE GreenLake for Block hardware Inventory" in text     # the new heading is present...
     assert "cage1" in text and "SAMSUNG" in text                     # ...and so is its content
@@ -238,8 +232,8 @@ def test_a_template_without_the_sections_warns_instead_of_silently_dropping_them
     stub.add_paragraph("Nothing useful here")
     stub.save(str(bare))
 
-    out, warnings = generate_asbuilt(_SAMPLE, tmp_path / "bare.docx", template=bare)
+    raw, warnings = render_document(documents_for(RunMode.FULL_ONBOARDING, [])[0], _SAMPLE, template=bare)
 
-    assert out.is_file()                                            # still generated
+    assert raw                                                      # still generated
     assert any("Inventory" in w and "NOT in this document" in w for w in warnings)
     assert any("checkhealth" in w and "NOT in this document" in w for w in warnings)

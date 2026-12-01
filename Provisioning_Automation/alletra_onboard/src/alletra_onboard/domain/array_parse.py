@@ -62,23 +62,26 @@ def table_lines(text: str) -> list[str]:
     return out
 
 
+def parse_cli_sets_with_ids(text: str) -> list[tuple[str, str, list[str]]]:
+    """``showhostset`` / ``showvvset`` -> ``[(id, name, [members])]`` in listing order."""
+    out: list[tuple[str, str, list[str]]] = []
+    lines = table_lines(text)
+    for line in lines[1:]:
+        toks = line.split()
+        if toks[0].isdigit() and len(toks) >= 2 and not line.startswith(" " * 8):
+            members = toks[2:]
+            out.append((toks[0], toks[1], [] if members == ["--"] else list(members)))
+        elif out:
+            out[-1][2].extend(t for t in toks if t != "--")
+    return out
+
+
 def parse_cli_sets(text: str) -> OrderedDict[str, list[str]]:
     """``showhostset`` / ``showvvset`` -> ``{set name: [members]}`` in listing order.
 
     Columns ``Id Name Members``; a set with several members continues on indented lines carrying
     only the member; ``--`` is an empty set; "No … listed" is no sets at all."""
-    out: OrderedDict[str, list[str]] = OrderedDict()
-    lines = table_lines(text)
-    current: str | None = None
-    for line in lines[1:]:
-        toks = line.split()
-        if toks[0].isdigit() and len(toks) >= 2 and not line.startswith(" " * 8):
-            current = toks[1]
-            members = toks[2:]
-            out[current] = [] if members == ["--"] else members
-        elif current is not None:
-            out[current].extend(t for t in toks if t != "--")
-    return out
+    return OrderedDict((name, members) for _, name, members in parse_cli_sets_with_ids(text))
 
 
 def parse_showsys(text: str) -> dict[str, Any]:

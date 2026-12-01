@@ -4,7 +4,7 @@
 - Peer ports for migration (SPEC-025 R9)
 
 Kept apart from ``asbuilt.py`` following the pattern of ``asbuilt_replication.py`` and
-``asbuilt_snapshots.py``. Pure document rendering over read-only data in ``AsBuiltData``; no I/O.
+``asbuilt_snapshots.py``. Pure document rendering over read-only data in ``AsBuiltSnapshot``; no I/O.
 """
 
 from __future__ import annotations
@@ -13,12 +13,13 @@ import ipaddress
 
 from alletra_onboard.application.documents.asbuilt_docx import (
     add_h1,
+    add_h2,
     add_mono,
     add_para,
     add_table,
     read_failed,
 )
-from alletra_onboard.application.documents.asbuilt_model import AsBuiltData
+from alletra_onboard.application.documents.snapshot import AsBuiltSnapshot
 from alletra_onboard.application.provisioning.discovery import parse_iscsi_vlans
 from alletra_onboard.application.provisioning.iscsi_network import (
     GATEWAY_WINDOW,
@@ -177,7 +178,7 @@ def _merged_fabric_outcomes(applies: list[dict]) -> list[dict]:
     return list(by_fabric.values())
 
 
-def _zoning_apply_records(data: AsBuiltData) -> list[dict]:
+def _zoning_apply_records(data: AsBuiltSnapshot) -> list[dict]:
     if data.zoning_applies:
         return list(data.zoning_applies)
     return [data.zoning_apply] if data.zoning_apply else []
@@ -214,8 +215,8 @@ def _add_zoning_apply_summary(doc, applies: list[dict]) -> None:
         add_mono(doc, removal_lines)
 
 
-def add_zoning_section(doc, data: AsBuiltData) -> None:
-    add_h1(doc, "SAN zoning designed in this run")
+def add_zoning_section(doc, data: AsBuiltSnapshot, *, heading_level: int = 1) -> None:
+    (add_h2 if heading_level == 2 else add_h1)(doc, "SAN zoning designed in this run")
     plan = data.zoning_plan
     report = data.zoning_report
     if not plan and not report:
@@ -292,7 +293,7 @@ def _add_pending_iscsi_gateways(doc, rows: list[dict], vlans: list[IscsiVlanInte
     add_mono(doc, gateway_window(pending))
 
 
-def _add_iscsi_vlan_table(doc, name: str, data: AsBuiltData, vlans: list[IscsiVlanInterface]) -> None:
+def _add_iscsi_vlan_table(doc, name: str, data: AsBuiltSnapshot, vlans: list[IscsiVlanInterface]) -> None:
     if not vlans:
         add_para(doc, f"{name} has no VLAN-tagged iSCSI address.")
         return
@@ -306,7 +307,7 @@ def _add_iscsi_vlan_table(doc, name: str, data: AsBuiltData, vlans: list[IscsiVl
                 "By this run" if (v.nsp, v.vlan_id) in set_up else "Already there"] for v in vlans])
 
 
-def _iscsi_apply_records(data: AsBuiltData) -> list[dict]:
+def _iscsi_apply_records(data: AsBuiltSnapshot) -> list[dict]:
     if data.iscsi_applies:
         return list(data.iscsi_applies)
     return [data.iscsi_apply] if data.iscsi_apply else []
@@ -345,7 +346,7 @@ def _add_iscsi_apply_summary(doc, applies: list[dict]) -> None:
         add_mono(doc, removals)
 
 
-def add_iscsi_network_section(doc, data: AsBuiltData, warnings: list[str]) -> None:
+def add_iscsi_network_section(doc, data: AsBuiltSnapshot, warnings: list[str]) -> None:
     """SPEC-024 R7: when the array has a VLAN-tagged iSCSI address or the sheet asks for one: every
     interface on every iSCSI port with the port's state (showport -iscsivlans has no State column),
     whether this run set it up, then the sentences for the network team."""
@@ -384,7 +385,7 @@ def add_iscsi_network_section(doc, data: AsBuiltData, warnings: list[str]) -> No
 # ------------------------------------------------------------------ SPEC-025 R9: Peer ports
 
 
-def _peer_port_rows(data: AsBuiltData) -> list[list[str]]:
+def _peer_port_rows(data: AsBuiltSnapshot) -> list[list[str]]:
     ports = parse_showport_ports(data.showport)
     params = parse_showport_par(data.showport_par)
     rows: list[list[str]] = []
@@ -419,7 +420,7 @@ def _add_peer_port_commands(doc, plan: dict, result: dict, warnings: list[str]) 
         warnings.append(f"Peer ports: the read after the paste did not match the plan: {result['error']}")
 
 
-def _add_peer_port_zones(doc, data: AsBuiltData) -> None:
+def _add_peer_port_zones(doc, data: AsBuiltSnapshot) -> None:
     add_para(doc, "Peer-port zones designed in this run", bold=True)
     zones = (data.zoning_rendered or {}).get("peer_commands") or {}
     if any(zones.values()):
@@ -445,7 +446,7 @@ def _add_peer_port_removals(doc, result: dict) -> None:
         add_para(doc, "Nothing: the tool saw no port change in this run.")
 
 
-def add_peer_ports_section(doc, data: AsBuiltData, warnings: list[str]) -> None:
+def add_peer_ports_section(doc, data: AsBuiltSnapshot, warnings: list[str]) -> None:
     """SPEC-025 R9, when the sheet has the Peer ports tab: each port as the array reads it now (mode,
     connection, state, WWNs), the array's own peer-port listing, the commands and who ran them, the
     peer-port zones designed in the run, and the removal set."""

@@ -127,11 +127,8 @@ export const startVerify = (runId: string, override: CredentialOverride = null) 
   request<{ run: RunRecord }>('POST', `/runs/${runId}/verify`, override ?? {});
 export const markComplete = (runId: string) => request<{ run: RunRecord }>('POST', `/runs/${runId}/complete`);
 
-// As-built document (the last step): read the array read-only and build the HPE .docx. The password is
-// used only for the SSH session. Download the generated file from the URL below.
+export type AsBuiltDocument = Wire<S['AsBuiltDocument']>;
 export type AsBuiltResult = Wire<S['AsBuiltResultData']>;
-// SPEC-026 R10: from the same reads as the document's status section. A null figure
-// is not known (its read failed, named in read_errors and in the warnings), never zero.
 export type HandoverStatus = Wire<S['HandoverStatus']>;
 export const startAsbuilt = (
   runId: string, override: CredentialOverride, customer = '', site = '',
@@ -141,6 +138,8 @@ export const startAsbuilt = (
     ...(override ?? {}), customer, site, application_workload: applicationWorkload, purpose,
   });
 export const asbuiltDownloadUrl = (runId: string) => `${API}/runs/${runId}/asbuilt/download`;
+export const asbuiltDocumentUrl = (runId: string, kind: string) =>
+  `${API}/runs/${runId}/asbuilt/${encodeURIComponent(kind)}/download`;
 
 // ------------------------------------------------------------------ console (SPEC-019)
 export type CommandRecord = Wire<S['CommandRecord']>;

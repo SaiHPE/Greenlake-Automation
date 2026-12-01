@@ -294,6 +294,7 @@ class ArrayHost(BaseModel):
     empty port list means the WWPN is configured on the array but NOT logged in (not zoned / offline)."""
 
     name: str
+    host_id: str = ""                                      # numeric Id from `showhost -d` ("" for unclaimed)
     persona: str = ""                                      # VMware | WindowsServer | Generic-ALUA | ...
     wwpns: dict[str, list[str]] = Field(default_factory=dict)  # normalized WWPN -> [n:s:p logged in]
     # iSCSI initiators the array sees for this host, IQN -> [n:s:p]. Same shape as `wwpns` but a

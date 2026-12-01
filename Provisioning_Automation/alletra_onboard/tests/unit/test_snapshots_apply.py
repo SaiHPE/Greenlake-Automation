@@ -303,38 +303,48 @@ async def test_check_snapshots_reports_one_verdict_per_row(tmp_path):
 
 # ------------------------------------------------------------------ R8: the as-built section
 
-def _doc_text(path) -> tuple[list[str], str]:
-    doc = docx.Document(str(path))
+def _doc_text(src) -> tuple[list[str], str]:
+    import io
+
+    doc = docx.Document(io.BytesIO(src)) if isinstance(src, bytes) else docx.Document(str(src))
     h1 = [p.text.strip() for p in doc.paragraphs if p.style is not None and p.style.name == "Heading 1"]
     return h1, "".join(t.text or "" for t in doc.element.body.iter(qn("w:t")))
 
 
-def test_a_run_without_the_snapshots_tab_produces_todays_document(tmp_path):
-    from alletra_onboard.application.documents.asbuilt import AsBuiltData, generate_asbuilt
+def test_a_run_without_the_snapshots_tab_produces_todays_document():
+    from alletra_onboard.application.documents.compose import render_document
+    from alletra_onboard.application.documents.snapshot import AsBuiltSnapshot
+    from alletra_onboard.domain.asbuilt import documents_for
+    from alletra_onboard.domain.workflow import RunMode
 
-    out, _ = generate_asbuilt(AsBuiltData(customer="ACME", serial_no="CZ2D320BT1"), tmp_path / "plain.docx")
-    h1, _text = _doc_text(out)
+    raw, _ = render_document(documents_for(RunMode.PROVISION_ONLY, [])[-1], AsBuiltSnapshot(customer="ACME", serial_no="CZ2D320BT1"))
+    h1, _text = _doc_text(raw)
     assert "Snapshots" not in h1
-    assert h1[-1] == "Provisioning performed in this run"
+    assert h1[-1] == "Change record"
 
 
-def test_the_section_lists_every_schedule_on_the_array_as_read(tmp_path):
-    from alletra_onboard.application.documents.asbuilt import AsBuiltData, generate_asbuilt
+def test_the_section_lists_every_schedule_on_the_array_as_read():
+    from alletra_onboard.application.documents.compose import render_document
+    from alletra_onboard.application.documents.snapshot import AsBuiltSnapshot
+    from alletra_onboard.domain.asbuilt import documents_for
+    from alletra_onboard.domain.workflow import RunMode
 
-    data = AsBuiltData(customer="ACME", serial_no="CZ2D320BT1", snapshots_tab=[_req(every=4, unit="hours").model_dump()],
+    data = AsBuiltSnapshot(customer="ACME", serial_no="CZ2D320BT1", snapshots_tab=[_req(every=4, unit="hours").model_dump()],
                        snapshots_view=_d22u27())
-    out, warnings = generate_asbuilt(data, tmp_path / "snap.docx")
-    h1, text = _doc_text(out)
-    assert h1[-1] == "Snapshots" and not any("snapshots section" in w for w in warnings)
+    raw, warnings = render_document(documents_for(RunMode.CUSTOM, ["snapshots"])[-1], data)
+    h1, text = _doc_text(raw)
+    assert "Snapshots" in h1 and h1[-1] == "Change record" and not any("snapshots section" in w for w in warnings)
     assert "The Snapshots step was not run in this run." in text
-    table = _table_rows(out, "Minute Hour Day Month Weekday")
+    table = _table_rows(raw, "Minute Hour Day Month Weekday")
     assert [r[0] for r in table][:2] == ["test_CRV_snapschedule", "compactcpg_SSD_r6_sun"]
     assert len(table) == 7 and all(r[-1] == "not configured by this run" for r in table)
     assert "IST (Asia/Calcutta)" in text
 
 
-def _table_rows(path, column: str) -> list[list[str]]:
-    doc = docx.Document(str(path))
+def _table_rows(src, column: str) -> list[list[str]]:
+    import io
+
+    doc = docx.Document(io.BytesIO(src)) if isinstance(src, bytes) else docx.Document(str(src))
     for t in doc.tables:
         rows = [[c.text.strip() for c in r.cells] for r in t.rows]
         if column in rows[0]:
@@ -344,7 +354,7 @@ def _table_rows(path, column: str) -> list[list[str]]:
 
 def _made_by_this_run(*, twin: bool = False):
     """A run that took zz_sn_vvs's snapshots now and created its schedule; the array read afterwards."""
-    from alletra_onboard.application.documents.asbuilt import AsBuiltData
+    from alletra_onboard.application.documents.snapshot import AsBuiltSnapshot
     from alletra_onboard.application.snapshots.plan import plan_snapshots
     from alletra_onboard.domain.provisioning import RemovalItem
     from alletra_onboard.domain.snapshots import SnapshotOutcome, SnapshotResult
@@ -371,7 +381,7 @@ def _made_by_this_run(*, twin: bool = False):
         _vol("zz_sn_vol02.261117200000", "zz_sn_vol02", created="2026-11-17T20:00:00+05:30"),   # before this run
         _vol("rcpy.41.269.5", "zz_sn_vol01", created="2026-11-18T04:10:00+05:30"),             # Remote Copy's own
     ], schedules=schedules)
-    return AsBuiltData(
+    return AsBuiltSnapshot(
         customer="ACME", serial_no="CZ2D320BT1", snapshots_tab=[req.model_dump(mode="json")], snapshots_view=after,
         snapshots_plan=plan.model_dump(mode="json"), snapshots_result=result.model_dump(mode="json"),
         snapshots_applies=[{"plan": plan.model_dump(mode="json"), "result": result.model_dump(mode="json")}],
@@ -381,11 +391,13 @@ def _made_by_this_run(*, twin: bool = False):
     )
 
 
-def test_the_section_records_what_the_run_made_and_removes_it_schedule_first(tmp_path):
-    from alletra_onboard.application.documents.asbuilt import generate_asbuilt
+def test_the_section_records_what_the_run_made_and_removes_it_schedule_first():
+    from alletra_onboard.application.documents.compose import render_document
+    from alletra_onboard.domain.asbuilt import documents_for
+    from alletra_onboard.domain.workflow import RunMode
 
-    out, _ = generate_asbuilt(_made_by_this_run(), tmp_path / "made.docx")
-    _h1, text = _doc_text(out)
+    raw, _ = render_document(documents_for(RunMode.CUSTOM, ["snapshots"])[-1], _made_by_this_run())
+    _h1, text = _doc_text(raw)
     section = text.split("To remove what the Snapshots step created")[-1]
     order = ["removesched -f zz_sn_vvs_snap", "removevv -f zz_sn_vol01.initial", "removevv -f zz_sn_vol02.initial",
              "removevv -f zz_sn_vol01.261118040000"]
@@ -397,22 +409,24 @@ def test_the_section_records_what_the_run_made_and_removes_it_schedule_first(tmp
     assert prov.index("removevv -f zz_sn_vol01.261118040000") < prov.index("removevvset -f zz_sn_vvs")
     assert prov.endswith("removevvset -f zz_sn_vvsremovevv -f zz_sn_vol01")      # the base volume last
     assert "snapshot schedules, snapshots, exports" in prov
-    (row,) = _table_rows(out, "In words")
+    (row,) = _table_rows(raw, "In words")
     assert row[:2] == ["zz_sn_vvs", "zz_sn_vvs_snap"]
     assert row[2] == "every 4 hours from 00:00, every day, kept 24 hours, read-only (configured by this run)"
     assert row[3:] == ["Active, next run 2026-11-18 04:00:00 IST", "1 snapshot(s)"]
-    calls = _table_rows(out, "The CLI it equals")
+    calls = _table_rows(raw, "The CLI it equals")
     assert [c[2] for c in calls] == ["createsv -ro -exp 24h @vvname@.initial set:zz_sn_vvs",
                                      _req(snapshot_now=True, every=4, unit="hours").createsched_command()]
-    schedules = {r[0]: r[-1] for r in _table_rows(out, "Minute Hour Day Month Weekday")}
+    schedules = {r[0]: r[-1] for r in _table_rows(raw, "Minute Hour Day Month Weekday")}
     assert schedules == {"zz_sn_vvs_snap": "configured by this run", "Compact-Task": "not configured by this run"}
 
 
-def test_snapshots_another_schedule_could_have_taken_get_no_removal_line(tmp_path):
-    from alletra_onboard.application.documents.asbuilt import generate_asbuilt
+def test_snapshots_another_schedule_could_have_taken_get_no_removal_line():
+    from alletra_onboard.application.documents.compose import render_document
+    from alletra_onboard.domain.asbuilt import documents_for
+    from alletra_onboard.domain.workflow import RunMode
 
-    out, _ = generate_asbuilt(_made_by_this_run(twin=True), tmp_path / "twin.docx")
-    _h1, text = _doc_text(out)
+    raw, _ = render_document(documents_for(RunMode.CUSTOM, ["snapshots"])[-1], _made_by_this_run(twin=True))
+    _h1, text = _doc_text(raw)
     section = text.split("To remove what the Snapshots step created")[-1]
     assert "removevv -f zz_sn_vol01.261118040000" not in text
     assert "removesched -f zz_sn_vvs_snap" in section and "removevv -f zz_sn_vol01.initial" in section
@@ -423,8 +437,8 @@ def test_snapshots_another_schedule_could_have_taken_get_no_removal_line(tmp_pat
 def test_run_records_keep_the_snapshot_plan_and_every_apply():
     from types import SimpleNamespace
 
-    from alletra_onboard.application.documents import steps as st
-    from alletra_onboard.application.documents.asbuilt import AsBuiltData
+    from alletra_onboard.application.documents import collect
+    from alletra_onboard.application.documents.snapshot import AsBuiltSnapshot
 
     def ev(t, data, ts):
         return SimpleNamespace(event_type=t, data=data, created_at=ts)
@@ -435,8 +449,8 @@ def test_run_records_keep_the_snapshot_plan_and_every_apply():
         ev("snapshots.previewed", {"plan": {"actions": [], "v": 2}}, "t3"),
         ev("snapshots.applied", {"result": {"outcomes": [{"kind": "snapshot"}], "error": None}}, "t4"),
     ]
-    data = AsBuiltData()
-    st.DocumentSteps(coord=SimpleNamespace(list_events=lambda run_id: events, list_commands=lambda run_id, since=0: []))._run_records("r1", data)
+    coord = SimpleNamespace(list_events=lambda run_id: events, list_commands=lambda run_id, since=0: [])
+    data = AsBuiltSnapshot.model_validate(collect.collect_run_records(coord.list_events("r1"), coord.list_commands("r1")))
     assert data.snapshots_plan == {"actions": [], "v": 2}
     assert data.snapshots_result == {"outcomes": [{"kind": "snapshot"}], "error": None}
     assert [(a["plan"]["v"], a["result"].get("error")) for a in data.snapshots_applies] == [(1, "boom"), (2, None)]
@@ -847,8 +861,8 @@ def test_the_apply_route_answers_409_on_a_blocker(tmp_path):
 def test_a_set_schedule_holding_the_rows_volume_is_a_twin_too(tmp_path):
     """Names are `<member>.` and twelve digits whichever schedule took them: a schedule on a set that
     holds this row's volume makes the same names, so its snapshots get no removal line."""
-    from alletra_onboard.application.documents.asbuilt import AsBuiltData
     from alletra_onboard.application.documents.asbuilt_snapshots import snapshot_removal_items
+    from alletra_onboard.application.documents.snapshot import AsBuiltSnapshot
     from alletra_onboard.application.snapshots.verify import check_row
     from alletra_onboard.domain.snapshots import SnapshotResult
 
@@ -859,7 +873,7 @@ def test_a_set_schedule_holding_the_rows_volume_is_a_twin_too(tmp_path):
     row = check_row(req, view, ["zz_sn_vol01"])
     assert "Schedule Pol-999 also snapshots zz_sn_vol01 under the same names" in row.detail
     result = SnapshotResult(started_at="2026-11-18T00:00:00+05:30", schedules_created=[req.name])
-    data = AsBuiltData(snapshots_tab=[req.model_dump(mode="json")], snapshots_view=view,
+    data = AsBuiltSnapshot(snapshots_tab=[req.model_dump(mode="json")], snapshots_view=view,
                        snapshots_applies=[{"plan": None, "result": result.model_dump(mode="json")}])
     assert snapshot_removal_items(data) == []
 

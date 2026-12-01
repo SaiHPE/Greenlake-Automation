@@ -103,6 +103,15 @@ class HandoverStatus(BaseModel):
     read_errors: dict[str, str]
 
 
+class AsBuiltDocument(BaseModel):
+    """One generated as-built document (stage or Full), SPEC-032 R13."""
+
+    kind: str
+    title: str
+    file_name: str
+    size_bytes: int
+
+
 class AsBuiltResultData(BaseModel):
     serial: str
     name: str
@@ -110,6 +119,7 @@ class AsBuiltResultData(BaseModel):
     size: int
     warnings: list[str]
     handover: HandoverStatus | None = None
+    documents: list[AsBuiltDocument] = Field(default_factory=list[AsBuiltDocument])
 
 
 class DiscoveryData(BaseModel):

@@ -1,9 +1,10 @@
 from alletra_onboard.application.documents.asbuilt_parse import (
-    parse_asbuilt,
+    parse_asbuilt_fields,
     parse_checkhealth,
     parse_inventory,
     split_sections,
 )
+from alletra_onboard.application.documents.snapshot import AsBuiltSnapshot
 
 # A genericized dump that mirrors the real `asbuilt_array.py` output format (no lab data).
 _DUMP = """# ASBUILT + PROVISIONING READ-ONLY ARRAY DUMP
@@ -90,7 +91,7 @@ def test_split_sections_keys_by_command():
 
 
 def test_parse_asbuilt_extracts_every_table01_field():
-    d = parse_asbuilt(_DUMP)
+    d = AsBuiltSnapshot(**parse_asbuilt_fields(_DUMP))
     assert d.name == "TEST-ARRAY-01"
     assert d.model == "HPE Alletra Storage MP"
     assert d.serial_no == "TESTSN0001"
@@ -111,12 +112,12 @@ def test_parse_asbuilt_extracts_every_table01_field():
 
 def test_raw_capacity_takes_raw_not_usable_total():
     # There are TWO "Total Capacity" lines (Raw + Usable); the as-built shows the Raw one.
-    d = parse_asbuilt(_DUMP)
+    d = AsBuiltSnapshot(**parse_asbuilt_fields(_DUMP))
     assert "36,608,000" in d.raw_capacity and "25,675,204" not in d.raw_capacity
 
 
 def test_host_ports_excludes_iscsi_and_peer_ports():
-    d = parse_asbuilt(_DUMP)
+    d = AsBuiltSnapshot(**parse_asbuilt_fields(_DUMP))
     assert "0:4:1" not in d.host_ports and "0:5:1" not in d.host_ports
 
 

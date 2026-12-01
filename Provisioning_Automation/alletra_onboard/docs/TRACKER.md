@@ -43,6 +43,7 @@ Rules:
 | BL-54 | [#30](https://github.hpe.com/g-sai-roopesh/greenlake-automation/issues/30) | GreenLake, vCenter and host reads appear in the Console's command log |
 | BL-55 | [#31](https://github.hpe.com/g-sai-roopesh/greenlake-automation/issues/31) | A volume size the array cannot take is refused in the plan |
 | BL-59 | [#35](https://github.hpe.com/g-sai-roopesh/greenlake-automation/issues/35) | UI round 2, one question per screen (ADR 0023) |
+| BL-67 | [#75](https://github.hpe.com/g-sai-roopesh/greenlake-automation/issues/75) | Per-stage as-built documents ([SPEC-032](specs/SPEC-032-per-stage-asbuilt.md), [ADR 0034](adr/0034-asbuilt-chapters-snapshot-and-documents.md)) — built, pending live run |
 
 ## Closed
 

@@ -1,4 +1,4 @@
-"""Parse the read-only ``asbuilt_array.py`` dump (``show*`` + ``checkhealth``) into ``AsBuiltData``.
+"""Parse the read-only ``asbuilt_array.py`` dump (``show*`` + ``checkhealth``) into ``AsBuiltSnapshot``.
 
 Calibrated against a live HPE Alletra MP B10000 (OS 10.5.51) dump. The dump is a sequence of
 ``===== $ <cmd> =====`` blocks; ``split_sections`` splits it, then per-field extractors read the
@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import csv
 import re
+from typing import Any
 
-from alletra_onboard.application.documents.asbuilt_model import AsBuiltData
 from alletra_onboard.domain.array_parse import NSP, table_lines
 from alletra_onboard.domain.provisioning import VlunTemplate
 
 _IPV4 = re.compile(r"^\d+\.\d+\.\d+\.\d+$")
+_WWN16 = re.compile(r"^[0-9a-fA-F]{16}$")
 
 
 def split_sections(dump: str) -> dict[str, str]:
@@ -217,33 +218,43 @@ def parse_inventory(text: str) -> list[tuple[str, list[str], list[list[str]]]]:
     return out
 
 
-def parse_asbuilt(dump: str) -> AsBuiltData:
-    """Parse a full ``asbuilt_array.py`` dump into ``AsBuiltData`` (inventory + checkhealth verbatim)."""
+def _array_wwn(sec: dict[str, str]) -> str:
+    """Array node WWN from `showport` (first FC port's Node_WWN column, SPEC-032 R7)."""
+    for line in sec.get("showport", "").splitlines():
+        p = line.split()
+        if len(p) >= 7 and NSP.match(p[0]) and p[6] == "FC" and _WWN16.match(p[3]):
+            return p[3].upper()
+    return ""
+
+
+def parse_asbuilt_fields(dump: str) -> dict[str, Any]:
+    """Parse a full ``asbuilt_array.py`` dump into a plain field dict for ``AsBuiltSnapshot``."""
     sec = split_sections(dump)
     sysd = sec.get("showsys -d", "")
     net = _net(sec)
-    return AsBuiltData(
-        name=_kv(sysd, "System Name"),
-        model=_kv(sysd, "System Model"),
-        serial_no=_kv(sysd, "Serial Number"),
-        controller_nodes=_kv(sysd, "Number of Nodes"),
-        os_version=_os_version(sec),
-        drive_cages=_cages(sec),
-        cache_gb=_cache(sec),
-        nvme_ssd_disks=_disks(sec),
-        raw_capacity=_raw_capacity(sec),
-        raid=_raid(sec),
-        host_ports=_host_ports(sec),
-        mgmt_ip=net["ip"],
-        netmask=net["mask"],
-        gateway=net["gateway"],
-        ntp=net["ntp"],
-        dns=net["dns"],
-        inventory=sec.get("showinventory -csvtable") or sec.get("showinventory", ""),
-        checkhealth=sec.get("checkhealth -svc -detail", ""),
-        showport=sec.get("showport", ""),
-        showport_par=sec.get("showport -par", ""),
-    )
+    return {
+        "name": _kv(sysd, "System Name"),
+        "model": _kv(sysd, "System Model"),
+        "serial_no": _kv(sysd, "Serial Number"),
+        "wwn": _array_wwn(sec),
+        "controller_nodes": _kv(sysd, "Number of Nodes"),
+        "os_version": _os_version(sec),
+        "drive_cages": _cages(sec),
+        "cache_gb": _cache(sec),
+        "nvme_ssd_disks": _disks(sec),
+        "raw_capacity": _raw_capacity(sec),
+        "raid": _raid(sec),
+        "host_ports": _host_ports(sec),
+        "mgmt_ip": net["ip"],
+        "netmask": net["mask"],
+        "gateway": net["gateway"],
+        "ntp": net["ntp"],
+        "dns": net["dns"],
+        "inventory": sec.get("showinventory -csvtable") or sec.get("showinventory", ""),
+        "checkhealth": sec.get("checkhealth -svc -detail", ""),
+        "showport": sec.get("showport", ""),
+        "showport_par": sec.get("showport -par", ""),
+    }
 
 
 # ------------------------------------------------------------------ SPEC-002: array-state listings

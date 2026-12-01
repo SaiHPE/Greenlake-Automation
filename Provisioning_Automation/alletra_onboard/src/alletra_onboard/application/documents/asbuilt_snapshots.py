@@ -1,7 +1,7 @@
 """SPEC-023 R8 — the as-built's Snapshots section, placed after *Provisioning performed* (after the
 replication sections when present), only when the run's workbook has the Snapshots tab.
 
-Everything about the array is read when the document is made (`AsBuiltData.snapshots_view`), never
+Everything about the array is read when the document is made (`AsBuiltSnapshot.snapshots_view`), never
 copied from the plan. The removal set names only what the run made: the schedules and snapshots its
 applies created, and the snapshots its own schedules hold now, matched by name and parent as verify
 counts them (ADR 0016 decision 5). When another schedule takes snapshots of the same source under the
@@ -20,7 +20,7 @@ from alletra_onboard.application.documents.asbuilt_docx import (
     add_table,
     format_when,
 )
-from alletra_onboard.application.documents.asbuilt_model import AsBuiltData
+from alletra_onboard.application.documents.snapshot import AsBuiltSnapshot
 from alletra_onboard.application.snapshots.read import parse_createsv
 from alletra_onboard.application.snapshots.verify import scheduled_snapshots, twins
 from alletra_onboard.domain.shared import REMOVAL_ORDER
@@ -30,14 +30,14 @@ _STATUS = {"active": "Active", "suspended": "Suspended"}
 _log = structlog.get_logger(__name__)
 
 
-def _view(data: AsBuiltData) -> SnapshotArrayView | None:
+def _view(data: AsBuiltSnapshot) -> SnapshotArrayView | None:
     view = data.snapshots_view
     if isinstance(view, SnapshotArrayView) and not view.read_error:
         return view
     return None
 
 
-def _requests(data: AsBuiltData) -> list[SnapshotRequest]:
+def _requests(data: AsBuiltSnapshot) -> list[SnapshotRequest]:
     out = []
     for row in data.snapshots_tab or []:
         try:
@@ -48,11 +48,11 @@ def _requests(data: AsBuiltData) -> list[SnapshotRequest]:
     return out
 
 
-def _results(data: AsBuiltData) -> list[dict]:
+def _results(data: AsBuiltSnapshot) -> list[dict]:
     return [a.get("result") or {} for a in data.snapshots_applies] or ([data.snapshots_result] if data.snapshots_result else [])
 
 
-def schedules_created(data: AsBuiltData) -> dict[str, str]:
+def schedules_created(data: AsBuiltSnapshot) -> dict[str, str]:
     """{schedule this run created: when the apply that created it began}."""
     out: dict[str, str] = {}
     for result in _results(data):
@@ -67,7 +67,7 @@ def _members(request: SnapshotRequest, view: SnapshotArrayView) -> list[str]:
     return [request.source] if view.volume(request.source) is not None else []
 
 
-def _taken_now(data: AsBuiltData) -> list[tuple[str, str]]:
+def _taken_now(data: AsBuiltSnapshot) -> list[tuple[str, str]]:
     """(snapshot, base) for every snapshot now this run's applies created, each once."""
     out: list[tuple[str, str]] = []
     for result in _results(data):
@@ -79,7 +79,7 @@ def _taken_now(data: AsBuiltData) -> list[tuple[str, str]]:
     return out
 
 
-def _held(data: AsBuiltData, view: SnapshotArrayView | None) -> tuple[list[dict], list[str]]:
+def _held(data: AsBuiltSnapshot, view: SnapshotArrayView | None) -> tuple[list[dict], list[str]]:
     """The removal items for the snapshots this run's schedules hold now, and a sentence for each
     schedule whose snapshots cannot be told apart from another schedule's."""
     items: list[dict] = []
@@ -104,7 +104,7 @@ def _held(data: AsBuiltData, view: SnapshotArrayView | None) -> tuple[list[dict]
     return items, sentences
 
 
-def snapshot_removal_items(data: AsBuiltData) -> list[dict]:
+def snapshot_removal_items(data: AsBuiltSnapshot) -> list[dict]:
     """SPEC-023 R6 and R8: every line that undoes what the Snapshots step made, as RemovalItem dicts in
     REMOVAL_ORDER (schedules first, then snapshots), each once. The provisioning section puts them ahead
     of its own lines: a volume with snapshots cannot be removed."""
@@ -119,7 +119,7 @@ def snapshot_removal_items(data: AsBuiltData) -> list[dict]:
     return out
 
 
-def _add_rows(doc, data: AsBuiltData, view: SnapshotArrayView | None) -> None:
+def _add_rows(doc, data: AsBuiltSnapshot, view: SnapshotArrayView | None) -> None:
     requests = _requests(data)
     if not requests:
         return
@@ -149,7 +149,7 @@ def _add_rows(doc, data: AsBuiltData, view: SnapshotArrayView | None) -> None:
                       "schedule; each snapshot expires on its own after its Keep for.")
 
 
-def _add_taken_now(doc, data: AsBuiltData, view: SnapshotArrayView | None) -> None:
+def _add_taken_now(doc, data: AsBuiltSnapshot, view: SnapshotArrayView | None) -> None:
     add_para(doc, "Snapshots taken now", bold=True)
     taken = _taken_now(data)
     if not taken:
@@ -165,7 +165,7 @@ def _add_taken_now(doc, data: AsBuiltData, view: SnapshotArrayView | None) -> No
     add_table(doc, ["Snapshot", "Of", "Read-only", "Expires (as read)"], rows, widths=[0.30, 0.25, 0.12, 0.33])
 
 
-def _add_array_schedules(doc, data: AsBuiltData, view: SnapshotArrayView | None) -> None:
+def _add_array_schedules(doc, data: AsBuiltSnapshot, view: SnapshotArrayView | None) -> None:
     add_para(doc, "Snapshot schedules on the array", bold=True)
     if view is None:
         add_para(doc, "The array was not read, so its schedules are not listed.")
@@ -188,7 +188,7 @@ def _add_array_schedules(doc, data: AsBuiltData, view: SnapshotArrayView | None)
         add_para(doc, f"Also taking snapshots of the sources on the tab, not configured by this run: {', '.join(others)}.")
 
 
-def _add_calls(doc, data: AsBuiltData) -> None:
+def _add_calls(doc, data: AsBuiltSnapshot) -> None:
     rows = []
     for applied in data.snapshots_applies:
         plan, result = applied.get("plan") or {}, applied.get("result") or {}
@@ -201,7 +201,7 @@ def _add_calls(doc, data: AsBuiltData) -> None:
         add_table(doc, ["What", "Call", "The CLI it equals"], rows, widths=[0.18, 0.46, 0.36])
 
 
-def _add_removal(doc, data: AsBuiltData, view: SnapshotArrayView | None) -> None:
+def _add_removal(doc, data: AsBuiltSnapshot, view: SnapshotArrayView | None) -> None:
     add_para(doc, "To remove what the Snapshots step created", bold=True)
     lines = [i["command"] for i in snapshot_removal_items(data)]
     _items, sentences = _held(data, view)
@@ -219,7 +219,7 @@ def _add_removal(doc, data: AsBuiltData, view: SnapshotArrayView | None) -> None
         add_para(doc, text)
 
 
-def add_snapshots_section(doc, data: AsBuiltData, warnings: list[str]) -> None:
+def add_snapshots_section(doc, data: AsBuiltSnapshot, warnings: list[str]) -> None:
     add_h1(doc, "Snapshots")
     raw = data.snapshots_view
     if isinstance(raw, SnapshotArrayView) and raw.read_error:

@@ -296,11 +296,10 @@ def parse_showhost(showhost_d: str) -> list[ArrayHost]:
         # object yet — the normal state of a freshly zoned host, before provisioning creates one.
         # Skipping them (the old `p[0].isdigit()` guard) hid their WWPNs from fabric_by_wwpn, so a
         # host that was cabled, zoned AND logged in was reported "not zoned on either fabric".
-        # MEASURED on rack13arcus: 10.132.30.136 (WWPNs …12:a8/…12:a9) is zoned in Vmware_Alletra
-        # and kiranzone1 and visible in both name servers, yet the verify called it unzoned.
-        # They are kept under the EMPTY host name, which callers building a host LIST must skip.
+        # MEASURED on rack13arcus: 10.132.30.136 was logged in yet reported unzoned.
+        # Kept under UNCLAIMED_HOST; host-list callers skip it.
         name = (" ".join(p[1:-4]) or p[1]) if claimed else UNCLAIMED_HOST
-        host = hosts.setdefault(name, ArrayHost(name=name, persona=persona))
+        host = hosts.setdefault(name, ArrayHost(name=name, host_id=p[0] if claimed else "", persona=persona))
         logged_in = ":" in port          # a real login (Port == n:s:p), not '---' / '--'
         if wwn.lower().startswith(("iqn.", "nqn.")):
             ports = host.iqns.setdefault(wwn, [])

@@ -294,3 +294,23 @@ Four `autouse` fixtures enforce STANDARD X1 and T4 across pytest: `_no_network` 
 sockets and DNS lookups), `_run_in_a_scratch_folder` (`chdir(tmp_path)`),
 `_isolate_settings_from_dotenv`, and `_validate_emitted_events`. Parsers are pinned to scrubbed lab
 captures under `tests/fixtures/`.
+
+---
+
+## 10. As-built snapshot, chapters and per-stage documents (ADR 0034)
+
+`domain/workflow.py` (`StepDef.document`, `StepDef.chapters`) and `domain/asbuilt.py`
+(`DocumentKind`, `CHAPTER_ORDER`, `documents_for`) decide which stage documents and chapters a run
+produces.
+
+- **Single read-only collection:** `application/documents/collect.py` reads the array, Brocade
+  switches (`switchshow`, `nsshow`, `fabricshow`, `chassisshow`, `firmwareshow`), run events and
+  intent once into a frozen, credential-free `AsBuiltSnapshot` (`application/documents/snapshot.py`),
+  persisted as artifact `asbuilt_snapshot`.
+- **Chapter composition:** `application/documents/chapters/` holds one renderer per chapter key in
+  `CHAPTER_ORDER`; `application/documents/compose.py` (`render_document`) strips unused template
+  sections and composes each `DocumentPlan` deterministically from `snapshot.generated_at`.
+- **Artifacts and downloads:** `application/documents/steps.py` saves the Full document under
+  `asbuilt_docx` (`GET /runs/{run_id}/asbuilt/download`) and each stage document under
+  `asbuilt_docx.<kind>` (`GET /runs/{run_id}/asbuilt/{kind}/download`, 404 when absent on older
+  runs). `AsBuiltResultData.documents` lists every generated file (additive field per ADR 0032).

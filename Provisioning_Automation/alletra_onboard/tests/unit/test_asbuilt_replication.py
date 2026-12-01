@@ -5,6 +5,7 @@ cites the requirement it proves. Array states come from `tests/fixtures/rc_pair/
 
 from __future__ import annotations
 
+import io
 import json
 from pathlib import Path
 
@@ -12,9 +13,12 @@ import docx
 from docx.oxml.ns import qn
 from pydantic import SecretStr
 
-from alletra_onboard.application.documents.asbuilt import AsBuiltData, generate_asbuilt
+from alletra_onboard.application.documents.compose import render_document
+from alletra_onboard.application.documents.snapshot import AsBuiltSnapshot
 from alletra_onboard.application.replication.read import read_array
+from alletra_onboard.domain.asbuilt import documents_for
 from alletra_onboard.domain.shared import EndpointCreds
+from alletra_onboard.domain.workflow import RunMode
 
 _FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "rc_pair"
 _RACK13 = Path(__file__).resolve().parents[1] / "fixtures" / "rack13_array"
@@ -65,20 +69,22 @@ def _tab(mode: str = "async") -> dict:
             "rows": [{"vvset": "zz_rc_vvs", "mode": mode, "rpo_minutes": 10 if mode == "async" else None, "peer_cpg": "SSD_r6"}]}
 
 
-def _data(**over) -> AsBuiltData:
+def _data(**over) -> AsBuiltSnapshot:
     def fx(n: str) -> str:
         return (_RACK13 / n).read_text(encoding="utf-8")
 
-    data = AsBuiltData(customer="ACME", serial_no="CZ2D320BT1", name="AlletraMP_D22U27",
+    data = AsBuiltSnapshot(customer="ACME", serial_no="CZ2D320BT1", name="AlletraMP_D22U27",
                        showhost_d=fx("showhost_d.txt"), showhostset=fx("showhostset.txt"), showvv=fx("showvv.txt"),
                        showvvset=fx("showvvset.txt"), showvlun_t=fx("showvlun_t.txt"), showvlun_a=fx("showvlun_a.txt"))
-    for k, v in over.items():
-        setattr(data, k, v)
-    return data
+    return data.model_copy(update=over) if over else data
 
 
-def _read(path):
-    doc = docx.Document(str(path))
+def _render(snap: AsBuiltSnapshot, mode: RunMode = RunMode.REPLICATE) -> tuple[bytes, list[str]]:
+    return render_document(documents_for(mode, [])[-1], snap)
+
+
+def _read(src):
+    doc = docx.Document(io.BytesIO(src)) if isinstance(src, bytes) else docx.Document(str(src))
     return doc, "".join(t.text or "" for t in doc.element.body.iter(qn("w:t")))
 
 
@@ -96,11 +102,11 @@ def _tables(doc) -> dict[tuple[str, ...], list[list[str]]]:
 
 # ------------------------------------------------------------------ R4: without the tab, nothing changes
 
-def test_a_run_without_a_replication_tab_produces_todays_document(tmp_path):
-    out, _ = generate_asbuilt(_data(), tmp_path / "plain.docx")
+def test_a_run_without_a_replication_tab_produces_todays_document():
+    out, _ = _render(_data(), mode=RunMode.PROVISION_ONLY)
     doc, text = _read(out)
     h1 = _h1(doc)
-    assert h1[-2:] == ["SAN zoning designed in this run", "Provisioning performed in this run"]
+    assert h1[-2:] == ["Storage provisioning", "Change record"]
     assert "Replication configured in this run" not in h1 and "Failover test" not in h1
     assert "replicat" not in text.lower().split("provisioning performed in this run")[-1]
 
@@ -110,13 +116,12 @@ def test_a_run_without_a_replication_tab_produces_todays_document(tmp_path):
 def test_replication_section_renders_partner_groups_volumes_and_removal_blocks_from_the_read_back(tmp_path):
     a, b = _views("after_apply_periodic_ui")
     result, plan = _periodic_json("result.json"), _periodic_json("plan.json")
-    out, warnings = generate_asbuilt(
+    out, warnings = _render(
         _data(replication_tab=_tab(), replication_plan=plan, replication_result=result,
-              replication_applied_at="2026-10-10T10:07:45+00:00", replication_primary=a, replication_peer=b),
-        tmp_path / "periodic.docx")
+              replication_applied_at="2026-10-10T10:07:45+00:00", replication_primary=a, replication_peer=b))
     doc, text = _read(out)
     assert not [w for w in warnings if "replication" in w.lower()]
-    assert _h1(doc)[-2:] == ["Replication configured in this run", "Failover test"]
+    assert _h1(doc)[-3:] == ["Replication configured in this run", "Failover test", "Change record"]
     tables = _tables(doc)
 
     # BL-50 (SPEC-031 R7): the column was "RCIP ports"; an FC pair lists its FC links in it
@@ -176,8 +181,8 @@ def test_the_sync_run_lists_the_six_groups_the_run_did_not_create(tmp_path):
         {"kind": "group", "name": "zz_rc_vvs_rcg", "state": "create", "detail": {"vvset": "zz_rc_vvs", "mode": "sync", "period_seconds": None, "peer_vvset": "zz_rc_vvs_rc"}, "calls": []},
         {"kind": "group", "name": "zz_rc_test_rcg", "state": "create", "detail": {"vvset": "zz_rc_test", "mode": "sync", "period_seconds": None, "peer_vvset": "zz_rc_test_rc"}, "calls": []},
     ]}
-    out, _ = generate_asbuilt(_data(replication_tab=_tab("sync"), replication_plan=plan, replication_result=result,
-                                    replication_primary=a, replication_peer=b), tmp_path / "sync.docx")
+    out, _ = _render(_data(replication_tab=_tab("sync"), replication_plan=plan, replication_result=result,
+                                    replication_primary=a, replication_peer=b))
     doc, text = _read(out)
     tables = _tables(doc)
     groups = tables[("Group", "Mode", "RPO / period", "Policies", "Role here", "Role on peer", "Status", "Peer volume set")]
@@ -193,9 +198,9 @@ def test_the_sync_run_lists_the_six_groups_the_run_did_not_create(tmp_path):
 
 def test_an_unreadable_peer_is_named_and_the_document_is_still_produced(tmp_path):
     a, b = _views("after_apply_periodic_ui", peer_fails=True)
-    out, warnings = generate_asbuilt(
+    out, warnings = _render(
         _data(replication_tab=_tab(), replication_plan=_periodic_json("plan.json"), replication_result=_periodic_json("result.json"),
-              replication_primary=a, replication_peer=b), tmp_path / "nopeer.docx")
+              replication_primary=a, replication_peer=b))
     doc, text = _read(out)
     assert any("could not read the peer array" in w for w in warnings)
     assert "The peer array could not be read for this section: Could not read 10.64.154.190" in text
@@ -213,12 +218,12 @@ def test_an_unreadable_peer_is_named_and_the_document_is_still_produced(tmp_path
 def test_a_plan_without_an_apply_and_a_tab_without_the_step_each_say_so(tmp_path):
     a, b = _views("after_apply")                           # the six groups only, as before any apply
     a.groups = [g for g in a.groups if not g.name.startswith("zz_rc_")]
-    out, _ = generate_asbuilt(_data(replication_tab=_tab(), replication_plan=_periodic_json("plan.json"),
-                                    replication_primary=a, replication_peer=b), tmp_path / "planned.docx")
+    out, _ = _render(_data(replication_tab=_tab(), replication_plan=_periodic_json("plan.json"),
+                                    replication_primary=a, replication_peer=b))
     _, text = _read(out)
     assert "A replication plan was built but not applied." in text
     assert "What was run, in order" not in text and "To remove what this run created" not in text
-    out2, _ = generate_asbuilt(_data(replication_tab=_tab(), replication_primary=a, replication_peer=b), tmp_path / "notrun.docx")
+    out2, _ = _render(_data(replication_tab=_tab(), replication_primary=a, replication_peer=b))
     _, text2 = _read(out2)
     assert "The replication step was not run in this run." in text2
     assert "Partnered: AlletraMP_D22U27 → AlletraMP_E18U31" in text2            # the partnership is still documented
@@ -236,8 +241,7 @@ def test_a_run_that_found_the_groups_already_in_place_says_so(tmp_path):
         {"kind": "peer_vvset", "name": "zz_rc_vvs_rc", "state": "exists", "calls": [], "detail": {}},
         {"kind": "group", "name": "zz_rc_test_rcg", "state": "exists", "reason": "Started, Primary, Sync, 1 volume(s)", "calls": [], "detail": {}},
     ]}
-    out, _ = generate_asbuilt(_data(replication_tab=_tab("sync"), replication_plan=plan, replication_primary=a, replication_peer=b),
-                              tmp_path / "inplace.docx")
+    out, _ = _render(_data(replication_tab=_tab("sync"), replication_plan=plan, replication_primary=a, replication_peer=b))
     doc, text = _read(out)
     assert "built but not applied" not in text and "Configured over WSAPI" not in text
     assert "Already in place when this run read the arrays (configured by an earlier run); this run made no replication change." in text
@@ -249,7 +253,7 @@ def test_a_run_that_found_the_groups_already_in_place_says_so(tmp_path):
 def test_run_records_take_the_replication_plan_report_and_result():
     from types import SimpleNamespace
 
-    from alletra_onboard.application.documents import steps as st
+    from alletra_onboard.application.documents import collect
 
     def ev(t, data, ts):
         return SimpleNamespace(event_type=t, data=data, created_at=ts)
@@ -260,8 +264,8 @@ def test_run_records_take_the_replication_plan_report_and_result():
         ev("replication.apply.failed", {"result": {"outcomes": [], "error": "boom"}}, "t3"),
         ev("replication.applied", {"result": {"outcomes": [{"kind": "group"}], "error": None}}, "t4"),
     ]
-    data = AsBuiltData()
-    st.DocumentSteps(coord=SimpleNamespace(list_events=lambda run_id: events, list_commands=lambda run_id, since=0: []))._run_records("r1", data)
+    coord = SimpleNamespace(list_events=lambda run_id: events, list_commands=lambda run_id, since=0: [])
+    data = AsBuiltSnapshot.model_validate(collect.collect_run_records(coord.list_events("r1"), coord.list_commands("r1")))
     assert data.replication_plan == {"actions": [], "v": 2} and data.replication_report == {"findings": []}
     assert data.replication_result == {"outcomes": [{"kind": "group"}], "error": None}
     assert data.replication_applied_at == "t4"
@@ -272,7 +276,7 @@ def test_run_records_merge_the_removal_sets_of_every_apply_newest_first():
     the groups first (removercopytarget refuses while a group still uses the target), each line once."""
     from types import SimpleNamespace
 
-    from alletra_onboard.application.documents import steps as st
+    from alletra_onboard.application.documents import collect
 
     def ev(t, result):
         return SimpleNamespace(event_type=t, data={"result": result}, created_at="t")
@@ -283,8 +287,8 @@ def test_run_records_merge_the_removal_sets_of_every_apply_newest_first():
     groups = {"outcomes": [], "removals_a": ["stoprcopygroup -f g", "removercopygroup -f g"],
               "removals_b": ["removevvset -f g_rc", "removevv -f v1"]}
     events = [ev("replication.applied", partnership), ev("replication.applied", groups)]
-    data = AsBuiltData()
-    st.DocumentSteps(coord=SimpleNamespace(list_events=lambda run_id: events, list_commands=lambda run_id, since=0: []))._run_records("r1", data)
+    coord = SimpleNamespace(list_events=lambda run_id: events, list_commands=lambda run_id, since=0: [])
+    data = AsBuiltSnapshot.model_validate(collect.collect_run_records(coord.list_events("r1"), coord.list_commands("r1")))
     assert data.replication_removals_a == ["stoprcopygroup -f g", "removercopygroup -f g", "removercopytarget PRIMERA630R11U22",
                                            "stoprcopy -f -stopgroups -clear", "controlport rcip delete -f 0:4:4"]
     assert data.replication_removals_b == ["removevvset -f g_rc", "removevv -f v1", "removercopytarget rack13-ARCUS"]
@@ -295,17 +299,17 @@ def test_the_as_built_lists_every_apply_of_the_run_in_order(tmp_path):
     document showed only the groups apply, so the ports and targets the tool set up were missing."""
     from types import SimpleNamespace
 
-    from alletra_onboard.application.documents import steps as st
+    from alletra_onboard.application.documents import collect
 
     raw = json.loads((Path(__file__).resolve().parents[1] / "fixtures" / "rcip_pair" / "tool_run" / "replication_events.json")
                      .read_text(encoding="utf-8"))
     events = [SimpleNamespace(**e) for e in raw]
-    data = _data(replication_tab=_tab("sync"))
-    st.DocumentSteps(coord=SimpleNamespace(list_events=lambda run_id: events, list_commands=lambda run_id, since=0: []))._run_records("r1", data)
-    assert [x["result"]["outcomes"][0]["kind"] for x in data.replication_applies] == ["rcip_port", "test_volume"]
+    coord = SimpleNamespace(list_events=lambda run_id: events, list_commands=lambda run_id, since=0: [])
+    records = collect.collect_run_records(coord.list_events("r1"), coord.list_commands("r1"))
     a, b = _views("after_apply")
-    data.replication_primary, data.replication_peer = a, b
-    out, _ = generate_asbuilt(data, tmp_path / "two_applies.docx")
+    data = _data(replication_tab=_tab("sync"), replication_primary=a, replication_peer=b, **records)
+    assert [x["result"]["outcomes"][0]["kind"] for x in data.replication_applies] == ["rcip_port", "test_volume"]
+    out, _ = _render(data)
     doc, text = _read(out)
     i = text.index("What was run, in order")
     assert (i < text.index("A  controlport rcip addr -f 10.93.18.11 255.255.254.0 0:4:4")
@@ -321,16 +325,16 @@ def test_the_as_built_lists_every_apply_of_the_run_in_order(tmp_path):
 
 
 def test_collect_replication_reads_both_arrays_with_the_runs_credentials():
-    from alletra_onboard.application.documents import steps as st
+    from alletra_onboard.application.documents import collect
     from alletra_onboard.domain.replication import ProtectionRequest, ReplicationIntent
 
     seen = []
-    steps = st.DocumentSteps(coord=None, read_replication=lambda creds: seen.append(creds) or f"view:{creds.host}")
-    a, b = steps._collect_replication(_creds("10.64.122.99"), _creds("10.64.154.190"))
+    clients = collect.CollectorClients(read_replication=lambda creds: seen.append(creds) or f"view:{creds.host}")
+    a, b = clients.read_replication(_creds("10.64.122.99")), clients.read_replication(_creds("10.64.154.190"))
     assert (a, b) == ("view:10.64.122.99", "view:10.64.154.190") and [c.host for c in seen] == ["10.64.122.99", "10.64.154.190"]
     intent = ReplicationIntent(peer=_creds("10.64.154.190"), rtt_ms=1.0,
                                protections=[ProtectionRequest(vvset="zz_rc_vvs", peer_cpg="SSD_r6")])
-    assert st.DocumentSteps._replication_tab(intent) == {
+    assert collect.replication_tab(intent) == {
         "peer_host": "10.64.154.190", "failover_test": True,
         "rows": [{"vvset": "zz_rc_vvs", "mode": "async", "rpo_minutes": 10, "peer_cpg": "SSD_r6"}],
         "rtt_ms": 1.0,       # BL-50: over Fibre Channel the as-built states the typed round-trip time
@@ -339,7 +343,7 @@ def test_collect_replication_reads_both_arrays_with_the_runs_credentials():
 
 def test_the_failover_section_shares_the_replication_page(tmp_path):
     a, b = _views("after_apply_periodic_ui")
-    out, _ = generate_asbuilt(_data(replication_tab=_tab(), replication_primary=a, replication_peer=b), tmp_path / "pages.docx")
+    out, _ = _render(_data(replication_tab=_tab(), replication_primary=a, replication_peer=b))
     doc, _ = _read(out)
     h1 = {p.text.strip(): p for p in doc.paragraphs if p.style.name == "Heading 1"}
     assert h1["Replication configured in this run"].paragraph_format.page_break_before is True
@@ -377,8 +381,7 @@ def _failover_record(result="passed", **over) -> dict:
 
 def test_a_passed_failover_test_renders_the_step_table_timings_and_bound(tmp_path):
     a, b = _views("after_apply_periodic_ui")
-    out, _ = generate_asbuilt(_data(replication_tab=_tab(), replication_primary=a, replication_peer=b, failover_record=_failover_record()),
-                              tmp_path / "failover.docx")
+    out, _ = _render(_data(replication_tab=_tab(), replication_primary=a, replication_peer=b, failover_record=_failover_record()))
     doc, text = _read(out)
     assert "The failover test was not run in this run." not in text
     assert "Result: Passed." in text
@@ -400,7 +403,7 @@ def test_a_failed_failover_test_names_the_step_the_state_and_the_way_back(tmp_pa
                            observed_state="AlletraMP_D22U27: Primary/Stopped · 1/1 Synced · AlletraMP_E18U31: Primary-Rev/Stopped · 1/1 Synced",
                            recovery_action="On AlletraMP_E18U31: setrcopygroup recover -f zz_rc_test_rcg.r188150 ; then setrcopygroup restore -f zz_rc_test_rcg.r188150")
     rec["steps"][3]["outcome"] = "skipped"
-    out, _ = generate_asbuilt(_data(replication_tab=_tab(), replication_primary=a, replication_peer=b, failover_record=rec), tmp_path / "failed.docx")
+    out, _ = _render(_data(replication_tab=_tab(), replication_primary=a, replication_peer=b, failover_record=rec))
     doc, text = _read(out)
     assert "Result: Failed at step 4." in text
     assert "Stopped: AlletraMP_E18U31 refused the recover" in text
@@ -414,15 +417,15 @@ def test_a_failed_failover_test_names_the_step_the_state_and_the_way_back(tmp_pa
 def test_run_records_take_the_failover_record_from_either_event():
     from types import SimpleNamespace
 
-    from alletra_onboard.application.documents import steps as st
+    from alletra_onboard.application.documents import collect
 
     def ev(t, data, ts):
         return SimpleNamespace(event_type=t, data=data, created_at=ts)
 
     events = [ev("failover.failed", {"record": {"result": "failed", "failed_step": 2}}, "t1"),
               ev("failover.completed", {"record": {"result": "passed"}}, "t2")]
-    data = AsBuiltData()
-    st.DocumentSteps(coord=SimpleNamespace(list_events=lambda run_id: events, list_commands=lambda run_id, since=0: []))._run_records("r1", data)
+    coord = SimpleNamespace(list_events=lambda run_id: events, list_commands=lambda run_id, since=0: [])
+    data = AsBuiltSnapshot.model_validate(collect.collect_run_records(coord.list_events("r1"), coord.list_commands("r1")))
     assert data.failover_record == {"result": "passed"}
 
 
@@ -439,11 +442,10 @@ def test_each_group_gets_its_settings_and_every_volume_from_showrcopy_d(tmp_path
     """The owner, 2026-11-19: "show all volumes in rcgroup including config, showrcopy -d"."""
     a, b = _views("after_apply_periodic_ui")
     details = _details("after_apply_periodic_ui")
-    out, warnings = generate_asbuilt(
+    out, warnings = _render(
         _data(replication_tab=_tab(), replication_plan=_periodic_json("plan.json"), replication_result=_periodic_json("result.json"),
               replication_primary=a, replication_peer=b,
-              replication_details={g: details[g] for g in ("zz_rc_vvs_rcg", "zz_rc_test_rcg")}),
-        tmp_path / "detail.docx")
+              replication_details={g: details[g] for g in ("zz_rc_vvs_rcg", "zz_rc_test_rcg")}))
     doc, text = _read(out)
     assert not [w for w in warnings if "replication" in w.lower() or "showrcopy" in w]
     for g in ("zz_rc_vvs_rcg", "zz_rc_test_rcg"):
@@ -472,11 +474,10 @@ def test_each_group_gets_its_settings_and_every_volume_from_showrcopy_d(tmp_path
 def test_a_group_whose_showrcopy_d_failed_keeps_the_short_list_and_says_why(tmp_path):
     a, b = _views("after_apply_periodic_ui")
     details = _details("after_apply_periodic_ui")
-    out, warnings = generate_asbuilt(
+    out, warnings = _render(
         _data(replication_tab=_tab(), replication_plan=_periodic_json("plan.json"), replication_result=_periodic_json("result.json"),
               replication_primary=a, replication_peer=b, replication_details={"zz_rc_vvs_rcg": details["zz_rc_vvs_rcg"]},
-              replication_details_errors={"zz_rc_test_rcg": "ArrayCliError: timed out"}),
-        tmp_path / "half.docx")
+              replication_details_errors={"zz_rc_test_rcg": "ArrayCliError: timed out"}))
     doc, text = _read(out)
     assert "zz_rc_test_rcg: its settings and volumes could not be read (showrcopy -d): ArrayCliError: timed out" in text
     assert any(w.startswith("The settings and volumes of Remote Copy group zz_rc_test_rcg could not be read") for w in warnings)

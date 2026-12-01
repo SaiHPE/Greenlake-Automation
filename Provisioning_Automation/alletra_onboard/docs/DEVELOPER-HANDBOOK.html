@@ -808,7 +808,7 @@ A new field added to an event payload in <code>domain/events.py</code> must have
 <p><code>DocumentSteps</code> (<code>application/documents/steps.py</code>) runs the two read-only steps at the end of every mode. Both read live device state through readers only and never change the run's status.</p>
 <ul>
   <li><strong>Verify configuration</strong> (<code>documents/verification.py</code>) compares running array configuration (system name, management IP, netmask, gateway, DNS, NTP, time zone, iSCSI VLANs, peer ports, Unified File read) against the workbook, and adds <code>checkhealth -svc -detail</code> issues and hardware inventory.</li>
-  <li><strong>As-built document</strong> (<code>documents/asbuilt.py</code>, <code>asbuilt_model.py</code>, <code>asbuilt_parse.py</code>, <code>asbuilt_docx.py</code>, <code>asbuilt_replication.py</code>, <code>asbuilt_snapshots.py</code>, <code>handover.py</code>) reads live array state (and peer array state when replicating) and fills HPE's Word template with <code>python-docx</code>: configuration, inventory, status at handover (new alerts and capacity in use, read-only), provisioned objects, zoning command set, array ports, snapshots, replication, failover test, and removal sets. Saved as a run artifact and served by <code>GET /runs/{id}/asbuilt/download</code>.</li>
+  <li><strong>As-built document</strong> (<code>documents/compose.py</code>, <code>collect.py</code>, <code>snapshot.py</code>, <code>chapters/</code>, <code>asbuilt_parse.py</code>, <code>asbuilt_docx.py</code>, <code>asbuilt_replication.py</code>, <code>asbuilt_snapshots.py</code>, <code>handover.py</code>) reads live array and SAN switch state (and peer array state when replicating) once into a frozen <code>AsBuiltSnapshot</code> and renders per-stage documents plus the Full document from HPE's Word template with <code>python-docx</code>: configuration, inventory, status at handover (new alerts and capacity in use, read-only), SAN fabric, SAN zoning, storage provisioning, array ports, snapshots, replication, failover test, and the Full change record. Saved as run artifacts (<code>asbuilt_snapshot</code>, <code>asbuilt_docx</code>, <code>asbuilt_docx.&lt;kind&gt;</code>) and served by <code>GET /runs/{id}/asbuilt/download</code> and <code>GET /runs/{id}/asbuilt/{kind}/download</code>.</li>
 </ul>
 
 <h3>Platform</h3>
@@ -1117,7 +1117,10 @@ cd frontend && npm run typecheck && npm run lint && npm test    # frontend check
     'prereqs.py': 'src/alletra_onboard/application/platform/prereqs.py',
     'storage_provision.py': 'src/alletra_onboard/application/provisioning/storage_provision.py',
     'plan_check.py': 'src/alletra_onboard/application/replication/plan_check.py',
-    'asbuilt_model.py': 'src/alletra_onboard/application/documents/asbuilt_model.py',
+    'compose.py': 'src/alletra_onboard/application/documents/compose.py',
+    'collect.py': 'src/alletra_onboard/application/documents/collect.py',
+    'snapshot.py': 'src/alletra_onboard/application/documents/snapshot.py',
+    'chapters/': 'src/alletra_onboard/application/documents/chapters/',
     'asbuilt_parse.py': 'src/alletra_onboard/application/documents/asbuilt_parse.py',
     'asbuilt_docx.py': 'src/alletra_onboard/application/documents/asbuilt_docx.py',
     'asbuilt_replication.py': 'src/alletra_onboard/application/documents/asbuilt_replication.py',

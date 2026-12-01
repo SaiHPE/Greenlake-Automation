@@ -16,9 +16,7 @@ from pydantic import SecretStr
 
 from alletra_onboard.adapters.persistence.sqlite import SqliteRunStore
 from alletra_onboard.api.app import create_app
-from alletra_onboard.application.documents import steps as doc_steps
-from alletra_onboard.application.documents.asbuilt import generate_asbuilt
-from alletra_onboard.application.documents.asbuilt_model import AsBuiltData
+from alletra_onboard.application.documents.snapshot import AsBuiltSnapshot
 from alletra_onboard.application.platform import init_sheet
 from alletra_onboard.application.provisioning import iscsi_network, iscsi_vlan_apply
 from alletra_onboard.application.provisioning.iscsi_vlan_apply import (
@@ -530,19 +528,29 @@ def test_asbuilt_merges_multiple_iscsi_applies_and_stays_unchanged_for_copy_past
             created_at="t2",
         ),
     ]
+    from alletra_onboard.application.documents import collect
+
     coord = SimpleNamespace(list_events=lambda run_id: events, list_commands=lambda run_id, since=0: [])
-    data = AsBuiltData(
+    records = collect.collect_run_records(coord.list_events("r1"), coord.list_commands("r1"))
+    data = AsBuiltSnapshot(
         name="DHCI_B10K",
         showport=(E18U31_NOW / "showport.txt").read_text(),
         showport_iscsivlans=(TAGGED / "showport_iscsivlans.txt").read_text(),
         iscsi_network_rows=[_req("0:4:2", 2999, "192.0.2.10", gw="").model_dump()],
+        **records,
     )
-    doc_steps.DocumentSteps(coord=coord)._run_records("r1", data)
     assert len(data.iscsi_applies) == 2
     assert ("0:4:1", 120) in data.iscsi_set_up_in_run and ("1:4:1", 120) in data.iscsi_set_up_in_run
 
-    out, _warnings = generate_asbuilt(data, tmp_path / "applied.docx")
-    text = "".join(t.text or "" for t in docx.Document(str(out)).element.body.iter(qn("w:t")))
+    import io
+
+    from alletra_onboard.application.documents.compose import render_document
+    from alletra_onboard.domain.asbuilt import documents_for
+    from alletra_onboard.domain.workflow import RunMode
+
+    plan = documents_for(RunMode.PROVISION_ONLY, [])[-1]
+    raw, _warnings = render_document(plan, data)
+    text = "".join(t.text or "" for t in docx.Document(io.BytesIO(raw)).element.body.iter(qn("w:t")))
     assert "iSCSI VLANs applied" in text
     assert "iSCSI VLAN removal command set" in text
     idx_1 = text.index("controliscsiport delete -vlan 120 -f 1:4:1")
@@ -551,13 +559,13 @@ def test_asbuilt_merges_multiple_iscsi_applies_and_stays_unchanged_for_copy_past
     assert text.count("controliscsiport delete -vlan 120 -f 1:4:1") == 1
 
     # Copy-paste-only run: zero apply section added
-    copy_only = AsBuiltData(
+    copy_only = AsBuiltSnapshot(
         name="DHCI_B10K",
         showport=(E18U31_NOW / "showport.txt").read_text(),
         showport_iscsivlans=(TAGGED / "showport_iscsivlans.txt").read_text(),
         iscsi_network_rows=[_req("0:4:2", 2999, "192.0.2.10", gw="").model_dump()],
     )
-    out2, _ = generate_asbuilt(copy_only, tmp_path / "copy_only.docx")
-    text2 = "".join(t.text or "" for t in docx.Document(str(out2)).element.body.iter(qn("w:t")))
+    raw2, _ = render_document(plan, copy_only)
+    text2 = "".join(t.text or "" for t in docx.Document(io.BytesIO(raw2)).element.body.iter(qn("w:t")))
     assert "iSCSI VLANs applied" not in text2
     assert "iSCSI VLAN removal command set" not in text2

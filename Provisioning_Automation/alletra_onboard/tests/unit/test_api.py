@@ -748,6 +748,7 @@ _EXPECTED_OPENAPI_ROUTES: tuple[tuple[str, str, str], ...] = (
     ("post", "/runs/{run_id}/verify", "run_verify_runs__run_id__verify_post"),
     ("post", "/runs/{run_id}/asbuilt", "run_asbuilt_runs__run_id__asbuilt_post"),
     ("get", "/runs/{run_id}/asbuilt/download", "download_asbuilt_runs__run_id__asbuilt_download_get"),
+    ("get", "/runs/{run_id}/asbuilt/{kind}/download", "download_asbuilt_kind_runs__run_id__asbuilt__kind__download_get"),
     ("post", "/runs/{run_id}/complete", "complete_run_runs__run_id__complete_post"),
     ("post", "/runs/{run_id}/discover", "run_discover_runs__run_id__discover_post"),
     ("get", "/runs/{run_id}/ports", "array_ports_runs__run_id__ports_get"),

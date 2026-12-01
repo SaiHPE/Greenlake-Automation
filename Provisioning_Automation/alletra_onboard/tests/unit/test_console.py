@@ -317,27 +317,32 @@ def test_an_acting_option_or_a_substitution_is_recorded_and_never_sent(recorded,
 
 # ------------------------------------------------------------------ R2: the as-built appendix
 
-def test_the_as_built_lists_every_change_and_counts_the_reads(tmp_path):
-    from alletra_onboard.application.documents.asbuilt import generate_asbuilt
+def test_the_as_built_lists_every_change_and_counts_the_reads():
+    from alletra_onboard.application.documents.compose import render_document
+    from alletra_onboard.domain.asbuilt import documents_for
+    from alletra_onboard.domain.workflow import RunMode
     from tests.unit.test_asbuilt_replication import _data, _h1, _read, _tables
 
+    plan = documents_for(RunMode.BOTH, [])[-1]
     commands = [
         {"at": "2026-10-11T08:00:00+00:00", "target": "10.64.122.99", "transport": "ssh", "command": "showvv", "result": "ok", "write": False},
         {"at": "2026-10-11T08:00:01+00:00", "target": "10.64.122.99", "transport": "ssh", "command": "showvv", "result": "ok", "write": False},
         {"at": "2026-10-11T08:00:02+00:00", "target": "10.64.122.99", "transport": "wsapi",
          "command": 'POST /volumes {"name": "zz_rc_vol01", "sizeMiB": 1024}', "result": "HTTP 201", "write": True},
     ]
-    out, _ = generate_asbuilt(_data(commands=commands), tmp_path / "c.docx")
-    doc, text = _read(out)
-    assert _h1(doc)[-1] == "Commands run on the array"
+    raw, _ = render_document(plan, _data(commands=commands))
+    doc, text = _read(raw)
+    assert _h1(doc)[-1] == "Change record"
+    assert "Commands run on the array" in [p.text for p in doc.paragraphs if p.style and p.style.name == "Heading 2"]
     assert "1 change(s) and 2 read-only command(s)" in text
     tables = _tables(doc)
     assert tables[("Time", "Device", "Via", "Call", "Result")] == [
         ["2026-10-11 08:00 UTC", "10.64.122.99", "WSAPI", 'POST /volumes {"name": "zz_rc_vol01", "sizeMiB": 1024}', "HTTP 201"]]
     assert tables[("Device", "Via", "Command", "Times")] == [["10.64.122.99", "CLI (SSH)", "showvv", "2"]]
 
-    out, _ = generate_asbuilt(_data(), tmp_path / "none.docx")
-    assert "Commands run on the array" not in _h1(_read(out)[0])     # no log, no appendix
+    raw, _ = render_document(plan, _data())
+    none_doc, _ = _read(raw)
+    assert "Commands run on the array" not in [p.text for p in none_doc.paragraphs]  # no log, no subsection
 
 
 # ------------------------------------------------------------------ vCenter, hosts and GreenLake
@@ -550,8 +555,10 @@ async def test_the_greenlake_token_request_shows_neither_the_secret_nor_the_toke
     assert GL_SECRET not in str(recorded) and JWT not in str(recorded)
 
 
-def test_the_as_built_names_vcenter_host_and_greenlake_calls(tmp_path):
-    from alletra_onboard.application.documents.asbuilt import generate_asbuilt
+def test_the_as_built_names_vcenter_host_and_greenlake_calls():
+    from alletra_onboard.application.documents.compose import render_document
+    from alletra_onboard.domain.asbuilt import documents_for
+    from alletra_onboard.domain.workflow import RunMode
     from tests.unit.test_asbuilt_replication import _data, _read, _tables
 
     commands = [
@@ -564,8 +571,8 @@ def test_the_as_built_names_vcenter_host_and_greenlake_calls(tmp_path):
         {"at": "2026-11-17T08:01:02+00:00", "target": "10.0.0.21", "transport": "winrm",
          "command": "$env:COMPUTERNAME", "result": "exit 0", "write": False},
     ]
-    out, _ = generate_asbuilt(_data(commands=commands), tmp_path / "c.docx")
-    doc, text = _read(out)
+    raw, _ = render_document(documents_for(RunMode.BOTH, [])[-1], _data(commands=commands))
+    doc, text = _read(raw)
     assert "1 change(s) and 3 read-only command(s)" in text
     tables = _tables(doc)
     assert tables[("Time", "Device", "Via", "Call", "Result")] == [

@@ -64,6 +64,8 @@ class NsDevice(BaseModel):
     physical ports only; use the ``is_physical_*`` properties, never bare membership."""
 
     wwpn: str                   # normalized (16 hex)
+    pid: str = ""               # 6-hex FC port ID from nsshow/nscamshow (lowercase, e.g. "010000")
+    node_wwn: str = ""          # normalized (16 hex) node WWN from nsshow/nscamshow
     device_type: str = ""       # raw: "Physical Initiator" | "Physical Target" | "NPIV Target" | ...
     port_symb: str = ""
     node_symb: str = ""
@@ -75,7 +77,9 @@ class NsDevice(BaseModel):
 
     @property
     def is_npiv(self) -> bool:
-        return "npiv" in self.device_type.lower()
+        return "npiv" in self.device_type.lower() or (
+            bool(self.permanent_wwpn) and self.permanent_wwpn != self.wwpn
+        )
 
     @property
     def is_physical_initiator(self) -> bool:

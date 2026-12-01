@@ -33,7 +33,7 @@ FULL_SEVERITIES = ("Major", "Critical", "Fatal")
 # offset is a multiple of 15 minutes, so a clock up to 7 minutes off still gives the right one.
 OFFSET_STEP_MINUTES = 15
 
-#: SPEC-026 R3: AsBuiltData field -> the read exactly as the tool sends it, in the order it runs. The
+#: SPEC-026 R3: AsBuiltSnapshot field -> the read exactly as the tool sends it, in the order it runs. The
 #: clock first, as close to the read's moment as it can be.
 READS: tuple[tuple[str, str], ...] = (
     ("showdate", "showdate"),
@@ -479,7 +479,7 @@ def read_handover(texts: Mapping[str, str], read_errors: Mapping[str, str], *,
 
 
 def read_from(data) -> HandoverReads:
-    """The three reads as an ``AsBuiltData`` carries them (duck-typed: ``asbuilt.py`` imports this module)."""
+    """The three reads as an ``AsBuiltSnapshot`` carries them (duck-typed: ``asbuilt.py`` imports this module)."""
     return read_handover({cmd: getattr(data, attr, "") for attr, cmd in READS}, data.read_errors,
                          read_at=data.handover_read_at, run_created_at=data.run_created_at)
 

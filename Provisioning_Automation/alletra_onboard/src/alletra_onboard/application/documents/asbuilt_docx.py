@@ -160,10 +160,123 @@ def add_h1(doc, title: str):
     return doc.add_paragraph(title, style="Heading 1")
 
 
+def add_h2(doc, title: str):
+    return doc.add_paragraph(title, style="Heading 2")
+
+
 def add_para(doc, text: str, *, bold: bool = False):
     p = doc.add_paragraph()
     p.add_run(text).bold = bold
     return p
+
+
+def add_bullet(doc, text: str):
+    try:
+        return doc.add_paragraph(text, style="List Bullet")
+    except KeyError:
+        return add_para(doc, f"• {text}")
+
+
+def next_table_num(doc) -> int:
+    """Return the next 1-based table sequence number for ``doc`` (SPEC-032 R12)."""
+    count = sum(
+        1 for el in doc.element.body.iter(qn("w:instrText"))
+        if el.text and "SEQ Table" in el.text
+    )
+    return count + 1
+
+
+def _append_seq_field(para, seq_name: str, prefill: int) -> None:
+    """Append a Word ``SEQ <seq_name> \\* ARABIC`` field with a pre-filled cached value (SPEC-032 R12)."""
+    for kind, text in (
+        ("begin", None),
+        ("instr", f" SEQ {seq_name} \\* ARABIC "),
+        ("separate", None),
+        ("value", str(prefill)),
+        ("end", None),
+    ):
+        run = para.add_run()
+        run.bold = True
+        run.font.size = Pt(8)
+        if kind in ("begin", "separate", "end"):
+            fc = OxmlElement("w:fldChar")
+            fc.set(qn("w:fldCharType"), kind)
+            run.element.append(fc)
+        elif kind == "instr":
+            it = OxmlElement("w:instrText")
+            it.set(qn("xml:space"), "preserve")
+            it.text = text
+            run.element.append(it)
+        else:
+            t = OxmlElement("w:t")
+            t.text = text
+            run.element.append(t)
+
+
+def populate_table_caption(p, title: str, seq_num: int) -> None:
+    """Replace a paragraph's runs with a ``Table <SEQ Table>: <title>`` field (SPEC-032 R12)."""
+    for run in list(p.runs):
+        run.element.getparent().remove(run.element)
+    p.paragraph_format.keep_with_next = True
+    r_prefix = p.add_run("Table ")
+    r_prefix.bold = True
+    r_prefix.font.size = Pt(8)
+    _append_seq_field(p, "Table", seq_num)
+    r_suffix = p.add_run(f": {title}")
+    r_suffix.bold = True
+    r_suffix.font.size = Pt(8)
+
+
+def add_table_caption(doc, title: str, seq_num: int | None = None):
+    """Add a numbered Word ``SEQ Table`` caption paragraph with its pre-filled number (SPEC-032 R12)."""
+    num = next_table_num(doc) if seq_num is None else seq_num
+    p = doc.add_paragraph()
+    populate_table_caption(p, title, num)
+    return p
+
+
+def renumber_table_captions(doc) -> int:
+    """Walk all ``SEQ Table`` fields in body order and stamp sequential 1..N values."""
+    count = 0
+    for p in doc.element.body.iter(qn("w:p")):
+        runs = list(p.findall(qn("w:r")))
+        in_seq = False
+        after_sep = False
+        for r in runs:
+            instr = r.find(qn("w:instrText"))
+            if instr is not None and "SEQ Table" in (instr.text or ""):
+                in_seq = True
+                continue
+            fc = r.find(qn("w:fldChar"))
+            if fc is not None and in_seq:
+                ftype = fc.get(qn("w:fldCharType"))
+                if ftype == "separate":
+                    after_sep = True
+                elif ftype == "end":
+                    in_seq = False
+                    after_sep = False
+                continue
+            if in_seq and after_sep:
+                t = r.find(qn("w:t"))
+                if t is not None:
+                    count += 1
+                    t.text = str(count)
+                    after_sep = False
+    return count
+
+
+def xml_of(element):
+    """Return the underlying lxml element of a python-docx Paragraph or Table without SLF001."""
+    if hasattr(element, "runs"):
+        if element.runs:
+            return element.runs[0].element.getparent()
+        r = element.add_run()
+        p_el = r.element.getparent()
+        p_el.remove(r.element)
+        return p_el
+    p0 = element.rows[0].cells[0].paragraphs[0]
+    p_el = xml_of(p0)
+    return p_el.getparent().getparent().getparent()  # w:tc -> w:tr -> w:tbl
 
 
 def add_mono(doc, lines: list[str]):

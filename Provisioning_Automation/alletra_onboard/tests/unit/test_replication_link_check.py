@@ -433,33 +433,42 @@ def test_links_back_up_within_the_settle_time_are_not_an_error():
 
 # ------------------------------------------------------------------ R6: the as-built paragraph
 
-def test_the_as_built_states_the_measured_latency_and_the_operators_choice(tmp_path):
-    from alletra_onboard.application.documents.asbuilt import generate_asbuilt
+def test_the_as_built_states_the_measured_latency_and_the_operators_choice():
+    from alletra_onboard.application.documents.compose import render_document
+    from alletra_onboard.domain.asbuilt import documents_for
+    from alletra_onboard.domain.workflow import RunMode
     from tests.unit.test_asbuilt_replication import _data, _read, _tab
 
+    plan = documents_for(RunMode.REPLICATE, [])[-1]
     pair = {"nsp_a": "0:4:3", "ip_a": "10.54.122.92", "nsp_b": "0:4:3", "ip_b": "10.54.154.192"}
     checked = {"at": "2026-10-12T07:00:00+00:00", "duration_s": 600, "modes": ["sync"], "unchecked": [], "error": None,
                "results": [{"pair": pair, "status": "measured", "latency_ms": 12.0, "pings_lost_pct": 0.0, "detail": "", "output": ""}]}
-    data = _data(replication_tab=_tab("sync"))
-    data.link_check = checked
-    data.replication_result = {**(data.replication_result or {}), "notes": [
-        "Link check 2026-10-12T07:00:00+00:00: latency 12 ms on 1 link(s); over the 10 ms limit for sync — the operator accepted it and chose to continue."]}
-    _, text = _read(generate_asbuilt(data, tmp_path / "a.docx")[0])
+    data = _data(
+        replication_tab=_tab("sync"),
+        link_check=checked,
+        replication_result={"notes": [
+            "Link check 2026-10-12T07:00:00+00:00: latency 12 ms on 1 link(s); over the 10 ms limit for sync — the operator accepted it and chose to continue."]},
+    )
+    _, text = _read(render_document(plan, data)[0])
     assert "Link check" in text
     assert "worst latency 12 ms on 1 link(s); sync replication over RCIP needs 10 ms or less" in text
     assert "over HPE's limit for sync — the operator accepted the measured latency and continued." in text
     assert "A 0:4:3 (10.54.122.92) → B 0:4:3 (10.54.154.192)" in text and "12 ms" in text
 
-    data.link_check = {**checked, "results": [{**checked["results"][0], "latency_ms": 0.4}]}
-    data.replication_result = {**(data.replication_result or {}), "notes": []}
-    _, text = _read(generate_asbuilt(data, tmp_path / "b.docx")[0])
+    data = data.model_copy(update={
+        "link_check": {**checked, "results": [{**checked["results"][0], "latency_ms": 0.4}]},
+        "replication_result": {**(data.replication_result or {}), "notes": []},
+    })
+    _, text = _read(render_document(plan, data)[0])
     assert "worst latency 0.4 ms" in text and "within HPE's limit." in text
     assert "(ping)" not in text
 
     # SPEC-020 R2a: a latency measured with ping is marked, and the document says why
-    data.link_check = {**checked, "results": [{**checked["results"][0], "latency_ms": 0.932,
-                                               "detail": "Measured with ping: the link test printed no number."}]}
-    _, text = _read(generate_asbuilt(data, tmp_path / "c.docx")[0])
+    data = data.model_copy(update={
+        "link_check": {**checked, "results": [{**checked["results"][0], "latency_ms": 0.932,
+                                               "detail": "Measured with ping: the link test printed no number."}]},
+    })
+    _, text = _read(render_document(plan, data)[0])
     assert "0.932 ms (ping)" in text
     assert ("(ping): the array's link test printed its latency line with no number on that link, so the tool measured "
             "the average round trip with 10 pings from the same port to the same address.") in text

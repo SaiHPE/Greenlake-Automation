@@ -1,7 +1,8 @@
 import { Anchor, Box, Button, Grid, Heading, PageHeader, ResponsiveContext, Text } from 'grommet';
 import { Document, Download, LinkPrevious, Storage, Terminal } from 'grommet-icons';
 import { ReactNode, useContext, useEffect, useState } from 'react';
-import { asbuiltDownloadUrl, consoleLogTxtUrl, listRuns, RunEvent, RunRecord } from '../api';
+import { consoleLogTxtUrl, listRuns, RunEvent, RunRecord } from '../api';
+import { asBuiltFromEvent, resolveAsBuiltDownloads } from './asbuiltDocs';
 import { latestOf } from '../events';
 import { DocList, DocItem, EmptyState, Section, StatusLine } from './blocks';
 import { NotesList } from './primitives';
@@ -220,15 +221,17 @@ export function runDocuments(runId: string, run: RunRecord | null, events: RunEv
   const zoningCommands = zoning?.data?.commands ?? {};
   const zoningLines = Object.values(zoningCommands).reduce((n, c) => n + c.length, 0);
   const asbuilt = latestOf(events, 'asbuilt.generated');
+  const asbuiltResult = asbuilt ? asBuiltFromEvent(asbuilt.data) : null;
+  const asbuiltItems: DocItem[] = asbuilt && asbuiltResult
+    ? resolveAsBuiltDownloads(runId, asbuiltResult).map((doc) => ({
+        icon: <Document />,
+        name: doc.title,
+        detail: `${doc.fileName} · generated ${when(asbuilt.created_at)}`,
+        action: <Button size="small" label="Download" href={doc.url} />,
+      }))
+    : [{ icon: <Document />, name: 'As-built document', detail: 'Generated at the As-built step', pending: 'Not yet' }];
   return [
-    asbuilt
-      ? {
-          icon: <Document />,
-          name: 'As-built document',
-          detail: `Generated ${when(asbuilt.created_at)} · for the customer`,
-          action: <Button size="small" label="Download" href={asbuiltDownloadUrl(runId)} />,
-        }
-      : { icon: <Document />, name: 'As-built document', detail: 'Generated at the As-built step', pending: 'Not yet' },
+    ...asbuiltItems,
     {
       icon: <Terminal />,
       name: 'Command log',

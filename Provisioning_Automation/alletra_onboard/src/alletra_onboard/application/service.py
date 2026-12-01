@@ -51,6 +51,7 @@ from alletra_onboard.application.runs.event_bus import InMemoryEventBus
 from alletra_onboard.application.snapshots.steps import SnapshotSteps
 from alletra_onboard.config import Settings
 from alletra_onboard.domain import events
+from alletra_onboard.domain.asbuilt import DocumentKind
 from alletra_onboard.domain.models import (
     ArrayCredentialInfo,
     ArrayWorkItem,
@@ -305,8 +306,8 @@ class OnboardingService:
         """ADR 0013 / SPEC-008 R3: what the UI may know about the run's array credential."""
         return self.coordinator.array_credential(run_id).public()
 
-    def get_asbuilt(self, run_id: str) -> bytes | None:
-        return self.documents.get_asbuilt(run_id)
+    def get_asbuilt(self, run_id: str, kind: DocumentKind | None = None) -> bytes | None:
+        return self.documents.get_asbuilt(run_id, kind)
 
     # ------------------------------------------------------------------ device trust (ADR 0026)
 

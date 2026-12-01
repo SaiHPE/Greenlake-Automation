@@ -25,6 +25,11 @@ from alletra_onboard.application.provisioning.hosts import (
 from alletra_onboard.application.provisioning.zoning import parse_active_zones
 from alletra_onboard.domain.discovery import ArrayPort, DiscoveryReport
 from alletra_onboard.domain.errors import DeviceError
+from alletra_onboard.domain.fabric_parse import (
+    parse_fabricshow,
+    parse_nameserver,
+    parse_switchshow,
+)
 from alletra_onboard.domain.provisioning import ProvisioningIntent
 from alletra_onboard.domain.shared import EndpointCreds, normalize_wwpn, wwpn_colons
 from alletra_onboard.domain.zoning import (
@@ -42,73 +47,6 @@ from alletra_onboard.domain.zoning import (
 )
 
 _WWPN_COLON = re.compile(r"(?:[0-9a-fA-F]{2}:){7}[0-9a-fA-F]{2}")
-
-
-# An array port's PortSymb self-describes it: "SGHD44LQLS - 0:3:1 - HPE64004-B" (serial, n:s:p).
-_ARRAY_PORT_SYMB = re.compile(r"^(\S+) - (\d+:\d+:\d+) - ")
-
-# Installer / OS default host names: many servers advertise them at once (the captured fabrics carry
-# 29 WWPNs under localhost.bgl1…), so as a name they would merge strangers into one array host.
-_PLACEHOLDER_HOSTNAMES = {"localhost", "smartstart", "ubuntu", "ubuntu-server"}
-
-
-def _host_identity(advertised: str) -> str:
-    return "" if advertised.rstrip(".").split(".")[0].lower() in _PLACEHOLDER_HOSTNAMES else advertised
-
-
-def _apply_ns_port_symb(device: NsDevice, value: str) -> None:
-    device.port_symb = value.strip()
-    if arr := _ARRAY_PORT_SYMB.match(device.port_symb):
-        device.array_serial, device.array_nsp = arr.group(1), arr.group(2)
-
-
-def _apply_ns_node_symb(device: NsDevice, value: str) -> None:
-    device.node_symb = value.strip()
-    if hn := re.search(r"\bHN:(\S+)", device.node_symb):
-        device.host_name = _host_identity(hn.group(1))
-    if os_ := re.search(r"\bOS:(.+)$", device.node_symb):
-        device.os = os_.group(1).strip()
-
-
-def _apply_ns_device_type(device: NsDevice, value: str) -> None:
-    device.device_type = value.strip()
-
-
-def _apply_ns_permanent_wwpn(device: NsDevice, value: str) -> None:
-    device.permanent_wwpn = normalize_wwpn(value)
-
-
-_NS_FIELDS: tuple[tuple[re.Pattern[str], Callable[[NsDevice, str], None]], ...] = (
-    (re.compile(r'PortSymb:\s*\[\d+\]\s*"(.*)"'), _apply_ns_port_symb),
-    (re.compile(r'NodeSymb:\s*\[\d+\]\s*"(.*)"'), _apply_ns_node_symb),
-    (re.compile(r"Device type:\s*(.+)"), _apply_ns_device_type),
-    (re.compile(r"Permanent Port Name:\s*(\S+)"), _apply_ns_permanent_wwpn),
-)
-
-
-def parse_nameserver(text: str) -> dict[str, NsDevice]:
-    """`nsshow`/`nscamshow` -> {normalized WWPN: NsDevice} for every ONLINE device. A device is here
-    iff it is FLOGI'd — zoned or not — which is how we place an unzoned host on a fabric (the array
-    can't; its NS queries are zone-filtered).
-
-    Beyond placement, the entries carry identity (see NsDevice): host name + OS from NodeSymb
-    ``HN:``/``OS:``, an array port's serial + n:s:p from PortSymb, and the initiator/target/NPIV
-    classification — all measured against live captures in tests/fixtures/vz_fabric."""
-    devices: dict[str, NsDevice] = {}
-    current: NsDevice | None = None
-    for line in (text or "").splitlines():
-        if re.match(r"\s*N\s+\S+;", line):
-            parts = line.split(";")
-            wwpn = normalize_wwpn(parts[2]) if len(parts) > 2 else ""
-            current = devices.setdefault(wwpn, NsDevice(wwpn=wwpn)) if len(wwpn) == 16 else None
-            continue
-        if current is None:
-            continue
-        for pattern, apply_field in _NS_FIELDS:
-            if m := pattern.search(line):
-                apply_field(current, m.group(1))
-                break
-    return devices
 
 
 def parse_aliases(text: str) -> dict[str, list[str]]:
@@ -170,32 +108,6 @@ def parse_active_cfg(cfgshow: str) -> str:
             if m:
                 return m.group(1)
     return ""
-
-
-def parse_switchshow(text: str) -> tuple[str, int | None]:
-    """`switchshow` -> (switchName, switchDomain). Either may be missing on a partial read."""
-    name, domain = "", None
-    for line in (text or "").splitlines():
-        if m := re.match(r"\s*switchName:\s*(\S+)", line):
-            name = m.group(1)
-        elif m := re.match(r"\s*switchDomain:\s*(\d+)", line):
-            domain = int(m.group(1))
-    return name, domain
-
-
-def parse_fabricshow(text: str) -> tuple[str, dict[int, str]]:
-    """`fabricshow` -> (fabric name, {domain id: switch name}). One row per switch in the fabric:
-    ``  12: fffc0c 10:00:88:94:71:af:36:a0 10.132.30.11 0.0.0.0 "SN6000B-SANB-ZR07U40"`` (the
-    principal switch carries a leading ``>``). Measured on rack13 2026-09-12: both declared switches
-    were ISL'd to a second switch each, and one host the plan offered lived on that other switch."""
-    fabric_name = ""
-    switches: dict[int, str] = {}
-    for line in (text or "").splitlines():
-        if m := re.match(r"\s*Fabric Name:\s*(.+?)\s*$", line):
-            fabric_name = m.group(1)
-        elif m := re.match(r'\s*(\d+):\s+fffc[0-9a-f]+\s+\S+\s+\S+\s+\S+\s+>?"([^"]+)"', line):
-            switches[int(m.group(1))] = m.group(2)
-    return fabric_name, switches
 
 
 def parse_nscam_domains(text: str) -> dict[str, int]:
@@ -320,11 +232,13 @@ def _read_fabric(label: str, creds: EndpointCreds, brocade_factory: Callable, pl
 def _read_switch_identity(switch, fab: _FabricRead) -> None:
     # Identity reads are optional.
     try:
-        fab.switch_name, _domain = parse_switchshow(switch.read("switchshow"))
+        fab.switch_name = parse_switchshow(switch.read("switchshow")).name
     except DeviceError:
         fab.switch_name = ""
     try:
-        fab.fabric_name, fab.fabric_switches = parse_fabricshow(switch.fabricshow())
+        finfo = parse_fabricshow(switch.fabricshow())
+        fab.fabric_name = finfo.fabric_name
+        fab.fabric_switches = {sw.domain: sw.name for sw in finfo.switches}
     except DeviceError:
         fab.fabric_name, fab.fabric_switches = "", {}
 

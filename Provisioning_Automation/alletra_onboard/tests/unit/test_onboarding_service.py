@@ -866,7 +866,6 @@ async def test_verify_and_asbuilt_read_the_same_array(tmp_path, monkeypatch):
     independently. The sheet parser now refuses a workbook naming two arrays, but a run created
     before that guard can still carry a divergent intent, so the steps must agree by construction.
     """
-    from alletra_onboard.application.documents import steps as doc_steps
     from alletra_onboard.domain.provisioning import ProvisioningIntent
     from alletra_onboard.domain.shared import EndpointCreds
 
@@ -883,11 +882,14 @@ async def test_verify_and_asbuilt_read_the_same_array(tmp_path, monkeypatch):
         name_prefix="v", size_gib=1,
     ))
 
+    from alletra_onboard.application.documents import collect
+
     assert service.coordinator.array_host(run.run_id) == item.network.mgmt_ipv4
 
     seen: dict[str, str] = {}
-    monkeypatch.setattr(doc_steps.DocumentSteps, "_collect_asbuilt",
-                        lambda self, host, u, p: seen.setdefault("host", host) and None)
+    monkeypatch.setattr(collect, "collect_array",
+                        lambda creds, clients: seen.setdefault("host", creds.host) and {})
+    monkeypatch.setattr(collect, "collect_switches", lambda intent, **kw: {})
     service.start_asbuilt(run.run_id, username="u", password="p")
     await service.wait(run.run_id)
 
@@ -929,7 +931,7 @@ async def test_path_verify_emits_per_host_report(tmp_path, monkeypatch):
 
 
 async def test_start_asbuilt_reads_array_and_produces_downloadable_docx(tmp_path, monkeypatch):
-    from alletra_onboard.application.documents import steps as doc_steps
+    from alletra_onboard.application.documents import collect
 
     canned = {
         "showsys -d": ("System Name : TEST-01\nSystem Model : HPE Alletra Storage MP\n"
@@ -958,7 +960,7 @@ async def test_start_asbuilt_reads_array_and_produces_downloadable_docx(tmp_path
         def run(self, cmd, timeout=None):
             return canned.get(cmd, "")
 
-    monkeypatch.setattr(doc_steps, "make_array_cli", lambda creds: FakeCli())
+    monkeypatch.setattr(collect, "make_array_cli", lambda creds: FakeCli())
 
     service = _service(tmp_path)
     run = service.create_run(_item())
@@ -986,8 +988,7 @@ async def test_asbuilt_generated_carries_the_status_at_handover(tmp_path, monkey
     (VZ's captures, OS 10.5.51, 2026-11-17). No performance field since 2026-11-19 (the owner's decision)."""
     from pathlib import Path
 
-    from alletra_onboard.application.documents import handover
-    from alletra_onboard.application.documents import steps as doc_steps
+    from alletra_onboard.application.documents import collect, handover
 
     fixtures = Path(__file__).resolve().parents[1] / "fixtures"
 
@@ -1008,7 +1009,7 @@ async def test_asbuilt_generated_carries_the_status_at_handover(tmp_path, monkey
         def run(self, cmd, timeout=None):
             return outputs.get(cmd, "")
 
-    monkeypatch.setattr(doc_steps, "make_array_cli", lambda creds: FakeCli())
+    monkeypatch.setattr(collect, "make_array_cli", lambda creds: FakeCli())
     service = _service(tmp_path)
     run = service.create_run(_item())
     service.start_asbuilt(run.run_id, username="3paradm", password="pw")

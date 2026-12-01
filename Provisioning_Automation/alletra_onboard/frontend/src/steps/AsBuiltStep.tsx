@@ -1,12 +1,13 @@
 import { Box, Button, FormField, Grid, Text, TextInput } from 'grommet';
 import { Document } from 'grommet-icons';
 import { useState } from 'react';
-import { AsBuiltResult, CredentialOverride, HandoverStatus, RunEvent, RunRecord, asbuiltDownloadUrl, startAsbuilt } from '../api';
+import { CredentialOverride, HandoverStatus, RunEvent, RunRecord, startAsbuilt } from '../api';
 import { ArrayCredentialCard, credentialReady, useArrayCredential } from '../ui/ArrayCredentialCard';
 import { DocList, EmptyState, Guidance, Panel, Section } from '../ui/blocks';
 import { StatusIndicator, StepState } from '../ui/status';
 import { useStepContext } from '../ui/StepContext';
 import { FooterAction, StepShell, StepStatus } from '../ui/StepShell';
+import { asBuiltFromEvent, resolveAsBuiltDownloads } from '../ui/asbuiltDocs';
 
 interface Props {
   runId: string;
@@ -52,18 +53,6 @@ function HandoverBlock({ status }: { status: HandoverStatus }) {
   );
 }
 
-function asBuiltFromEvent(data: Partial<AsBuiltResult> | undefined): AsBuiltResult | null {
-  if (!data || typeof data.size !== 'number' || !Array.isArray(data.warnings)) return null;
-  return {
-    serial: typeof data.serial === 'string' ? data.serial : '',
-    name: typeof data.name === 'string' ? data.name : '',
-    customer: typeof data.customer === 'string' ? data.customer : '',
-    size: data.size,
-    warnings: data.warnings.map(String),
-    handover: data.handover ?? null,
-  };
-}
-
 export function AsBuiltStep({ runId, run, events, onDone }: Props) {
   const credential = useArrayCredential(runId);
   const { nextTitle } = useStepContext();
@@ -83,7 +72,8 @@ export function AsBuiltStep({ runId, run, events, onDone }: Props) {
   const result = terminal?.event_type === 'asbuilt.generated' ? asBuiltFromEvent(terminal.data) : null;
   const failure = terminal?.event_type === 'asbuilt.failed' ? terminal.message : null;
   const warnings = result?.warnings ?? [];
-  const fileName = `as-built-${result?.serial || 'array'}.docx`;
+  const downloads = result ? resolveAsBuiltDownloads(runId, result) : [];
+  const fileName = downloads[downloads.length - 1]?.fileName ?? `as-built-${result?.serial || 'array'}.docx`;
 
   const generate = async () => {
     setSubmitting(true);
@@ -113,6 +103,9 @@ export function AsBuiltStep({ runId, run, events, onDone }: Props) {
 
   const size = `${Math.max(1, Math.round((result?.size ?? 0) / 1024))} KB`;
   // one status line (SPEC-030 R2): writing, could not, or the document and what to check
+  const readyTitle = downloads.length > 1
+    ? `${downloads.length} as-built documents are ready`
+    : `${fileName} is ready`;
   const status: StepStatus | undefined = running
     ? { state: 'running', title: 'Writing the document', message: 'Reading the array once more and filling the HPE template; about 30 seconds.' }
     : failure
@@ -120,7 +113,7 @@ export function AsBuiltStep({ runId, run, events, onDone }: Props) {
       : result
         ? {
             state: warnings.length ? 'action_required' : 'complete',
-            title: warnings.length ? `${fileName} is ready; check ${warnings.length} item${warnings.length === 1 ? '' : 's'} first` : `${fileName} is ready`,
+            title: warnings.length ? `${readyTitle}; check ${warnings.length} item${warnings.length === 1 ? '' : 's'} first` : readyTitle,
             message: `${size}, formatted to the HPE template, with the inventory and status tables.`,
             time: terminal ? hhmm(terminal.created_at) : undefined,
           }
@@ -179,15 +172,13 @@ export function AsBuiltStep({ runId, run, events, onDone }: Props) {
 
       {result && (
         <DocList
-          label="The generated document"
-          items={[
-            {
-              icon: <Document />,
-              name: fileName,
-              detail: `${size}${terminal ? ` · generated ${hhmm(terminal.created_at)}` : ''} · for the customer`,
-              action: <Button size="small" as="a" href={asbuiltDownloadUrl(runId)} download label="Download" />,
-            },
-          ]}
+          label={downloads.length === 1 ? 'The generated document' : 'Generated documents'}
+          items={downloads.map((doc) => ({
+            icon: <Document />,
+            name: doc.title,
+            detail: `${doc.fileName} · ${doc.sizeKb} KB${terminal ? ` · generated ${hhmm(terminal.created_at)}` : ''}`,
+            action: <Button size="small" as="a" href={doc.url} download={doc.fileName} label="Download" />,
+          }))}
         />
       )}
 

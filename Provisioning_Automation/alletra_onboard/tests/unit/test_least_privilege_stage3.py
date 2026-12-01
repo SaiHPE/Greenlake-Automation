@@ -18,7 +18,7 @@ from pydantic import SecretStr
 from alletra_onboard.adapters import device_trust
 from alletra_onboard.adapters.array import wsapi_client
 from alletra_onboard.adapters.persistence.sqlite import ARTIFACT_RETENTION_RUNS, SqliteRunStore
-from alletra_onboard.application.documents.asbuilt_model import AsBuiltData
+from alletra_onboard.application.documents.snapshot import AsBuiltSnapshot
 from alletra_onboard.application.provisioning import apply as prov_apply
 from alletra_onboard.application.provisioning import storage_provision
 from alletra_onboard.application.replication import apply as rc_apply
@@ -617,8 +617,9 @@ def test_crash_mid_apply_storage_recovers_confirmed_removals_and_inspect_first_n
     assert any("vol_reviewed" in n and "showvv vol_reviewed" in n for n in result["removal_notes"])
 
     # As-built reads the same recovered event with no new reader; reopen is idempotent.
-    data = AsBuiltData()
-    service.documents._run_records(run_id, data)
+    from alletra_onboard.application.documents import collect
+
+    data = AsBuiltSnapshot.model_validate(collect.collect_run_records(service.coordinator.list_events(run_id), service.coordinator.list_commands(run_id)))
     assert [r["command"] for r in data.provisioning_removals] == ["removehostset -f hs_reviewed", "removehost esx1"]
     assert service.coordinator.recover_interrupted_apply(run_id) is False
     assert len([e for e in service.list_events(run_id) if e.event_type == "storage.apply.failed"]) == 1
@@ -891,8 +892,9 @@ async def test_normal_apply_removal_set_is_byte_identical_with_and_without_apply
         "removehostset -f hs_reviewed",
         "removehost esx1",
     ]
-    data = AsBuiltData()
-    service.documents._run_records(run.run_id, data)
+    from alletra_onboard.application.documents import collect
+
+    data = AsBuiltSnapshot.model_validate(collect.collect_run_records(service.coordinator.list_events(run.run_id), service.coordinator.list_commands(run.run_id)))
     assert [r["command"] for r in data.provisioning_removals] == [r.command for r in plain.removals]
 
 

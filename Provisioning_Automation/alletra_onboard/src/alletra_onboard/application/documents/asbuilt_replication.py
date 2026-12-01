@@ -1,15 +1,15 @@
 """SPEC-018 — the as-built's Replication section, placed after *Provisioning performed* only when the
 run's workbook has a Replication tab.
 
-Everything about the arrays is read when the document is made (`AsBuiltData.replication_primary`,
-`AsBuiltData.replication_peer`, `AsBuiltData.replication_details`), never copied from the plan.
+Everything about the arrays is read when the document is made (`AsBuiltSnapshot.replication_primary`,
+`AsBuiltSnapshot.replication_peer`, `AsBuiltSnapshot.replication_details`), never copied from the plan.
 Kept apart from asbuilt.py, which calls `add_replication_section`; `documents/steps.py` calls
 `rc_group_names` to know which groups to read with `showrcopy -d`.
 """
 
 from __future__ import annotations
 
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from alletra_onboard.application.documents.asbuilt_docx import (
     add_h1,
@@ -18,7 +18,7 @@ from alletra_onboard.application.documents.asbuilt_docx import (
     add_table,
     format_when,
 )
-from alletra_onboard.application.documents.asbuilt_model import AsBuiltData
+from alletra_onboard.application.documents.snapshot import AsBuiltSnapshot
 from alletra_onboard.application.replication.link_check import PING_COUNT
 from alletra_onboard.application.replication.plan_check import find_partnership
 from alletra_onboard.application.replication.verify import peer_group_name
@@ -52,7 +52,7 @@ def _rc_view(view: ReplicationArrayView | None, name_fallback: str) -> _RcSide:
     return _RcSide(None if err else view, view.name or view.host or name_fallback, err)
 
 
-def _rc_group_rows(data: AsBuiltData) -> list[dict]:
+def _rc_group_rows(data: AsBuiltSnapshot) -> list[dict]:
     """The groups this run configured: from the apply's outcomes when it ran; without an apply, only the
     groups the plan found already in place (a planned-but-not-created group is not on the array)."""
     if data.replication_result:
@@ -67,7 +67,7 @@ def _rc_group_rows(data: AsBuiltData) -> list[dict]:
     return [{"name": n, **detail.get(n, {})} for n in dict.fromkeys(n for n in names if n)]
 
 
-def rc_group_names(data: AsBuiltData) -> list[str]:
+def rc_group_names(data: Any) -> list[str]:
     """The Remote Copy groups this run configured, in the section's order."""
     return [row["name"] for row in _rc_group_rows(data)]
 
@@ -101,7 +101,7 @@ def _with_id(name: str, number: int | None) -> str:
     return _cell(name) + (f" ({number})" if number is not None else "")
 
 
-def _add_rc_group_detail(doc, data: AsBuiltData, row: dict, a_name: str, warnings: list[str]) -> None:
+def _add_rc_group_detail(doc, data: AsBuiltSnapshot, row: dict, a_name: str, warnings: list[str]) -> None:
     """BL-64: every volume in one group and the group's settings, from `showrcopy -d groups <group>` read
     on this array when the document was made."""
     g = row["name"]
@@ -138,7 +138,7 @@ def _add_rc_group_detail(doc, data: AsBuiltData, row: dict, a_name: str, warning
               widths=[0.15, 0.15, 0.09, 0.14, 0.13, 0.09, 0.13, 0.12])
 
 
-def _rc_rtt_verdict(data: AsBuiltData, over: list[str], what: str) -> str:
+def _rc_rtt_verdict(data: AsBuiltSnapshot, over: list[str], what: str) -> str:
     if not over:
         return "within HPE's limit."
     accepted = any("accepted it and chose to continue" in n for n in (data.replication_result or {}).get("notes", []))
@@ -147,7 +147,7 @@ def _rc_rtt_verdict(data: AsBuiltData, over: list[str], what: str) -> str:
     return f"over HPE's limit for {'/'.join(over)}."
 
 
-def _add_link_check(doc, data: AsBuiltData) -> None:
+def _add_link_check(doc, data: AsBuiltSnapshot) -> None:
     """SPEC-020 R6: what `checkrclink` measured, the limit for each configured mode, and whether the
     operator accepted a latency over it (the apply's note says so)."""
     check = data.link_check or {}
@@ -185,7 +185,7 @@ def _add_link_check(doc, data: AsBuiltData) -> None:
         add_para(doc, f"Not checked: {line}")
 
 
-def _add_typed_latency(doc, data: AsBuiltData) -> None:
+def _add_typed_latency(doc, data: AsBuiltSnapshot) -> None:
     """SPEC-031 R6/R7: over Fibre Channel the latency is the round-trip time the engineer typed on the
     Replication tab, held to the FC limit; the document says it was typed, not measured."""
     tab = data.replication_tab or {}
@@ -216,7 +216,7 @@ def _rc_partner_row(label: str, side: _RcSide, transport: str) -> list[str]:
     return [label, view.serial or "—", view.os_version or "—", rc, ports]
 
 
-def _add_rc_partnership(doc, data: AsBuiltData, a: _RcSide, b: _RcSide) -> str:
+def _add_rc_partnership(doc, data: AsBuiltSnapshot, a: _RcSide, b: _RcSide) -> str:
     add_para(doc, "Partner array", bold=True)
     partnership = find_partnership(a.view, b.view) if a.view is not None and b.view is not None else None
     # SPEC-031 R7: the replication ports are RCIP addresses, or over Fibre Channel each FC link (port → peer WWN)
@@ -278,7 +278,7 @@ def _rc_configured_tables(
     return group_rows, volume_rows
 
 
-def _add_rc_configured_groups(doc, data: AsBuiltData, a: _RcSide, b: _RcSide, warnings: list[str]) -> list[dict]:
+def _add_rc_configured_groups(doc, data: AsBuiltSnapshot, a: _RcSide, b: _RcSide, warnings: list[str]) -> list[dict]:
     add_para(doc, "Remote Copy groups configured by this run", bold=True)
     groups = _rc_group_rows(data)
     planned_new = [act for act in (data.replication_plan or {}).get("actions", []) if act.get("kind") == "group" and act.get("state") == "create"]
@@ -312,7 +312,7 @@ def _add_rc_configured_groups(doc, data: AsBuiltData, a: _RcSide, b: _RcSide, wa
     return groups
 
 
-def _add_rc_apply_record(doc, data: AsBuiltData, a_name: str, b_name: str) -> None:
+def _add_rc_apply_record(doc, data: AsBuiltSnapshot, a_name: str, b_name: str) -> None:
     result = data.replication_result
     if not result:
         return
@@ -353,7 +353,7 @@ def _add_rc_apply_record(doc, data: AsBuiltData, a_name: str, b_name: str) -> No
         add_para(doc, "Nothing — this run created no replication objects.")
 
 
-def add_replication_section(doc, data: AsBuiltData, warnings: list[str]) -> None:
+def add_replication_section(doc, data: AsBuiltSnapshot, warnings: list[str]) -> None:
     tab = data.replication_tab or {}
     add_h1(doc, "Replication configured in this run")
     a = _rc_view(data.replication_primary, data.name or "this array")

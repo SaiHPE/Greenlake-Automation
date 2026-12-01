@@ -7,6 +7,7 @@ left the section on 2026-11-19 at the owner's request.
 
 from __future__ import annotations
 
+import io
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -16,11 +17,11 @@ from docx.table import Table
 from docx.text.paragraph import Paragraph
 
 from alletra_onboard.application.documents import handover as h
-from alletra_onboard.application.documents.asbuilt import (
-    HANDOVER_HEADING,
-    AsBuiltData,
-    generate_asbuilt,
-)
+from alletra_onboard.application.documents.chapters.handover_ch import HANDOVER_HEADING
+from alletra_onboard.application.documents.compose import render_document
+from alletra_onboard.application.documents.snapshot import AsBuiltSnapshot
+from alletra_onboard.domain.asbuilt import documents_for
+from alletra_onboard.domain.workflow import RunMode
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
 # The moment each capture's showdate was printed, in UTC: what the as-built step records as the read time.
@@ -38,22 +39,20 @@ def _capture(path: Path) -> str:
     return text.split("\n", 1)[1] if text.startswith("#") else text
 
 
-def _data(array: str, **over) -> AsBuiltData:
+def _data(array: str, **over) -> AsBuiltSnapshot:
     """An as-built of one lab array, with the three handover reads as the as-built step makes them."""
     folder = FIXTURES / "handover" / array
-    data = AsBuiltData(
+    data = AsBuiltSnapshot(
         name=array, customer="ACME", showdate=_capture(folder / "showdate.txt"),
         showalert_d=_capture(folder / "showalert_d.txt"), showsys_space=_capture(folder / "showsys_space.txt"),
         handover_read_at=READ_AT[array], run_created_at=CREATED,
     )
-    for key, value in over.items():
-        setattr(data, key, value)
-    return data
+    return data.model_copy(update=over) if over else data
 
 
-def _render(data: AsBuiltData, tmp_path) -> tuple[docx.document.Document, list[str]]:
-    out, warnings = generate_asbuilt(data, tmp_path / f"{data.name}.docx")
-    return docx.Document(str(out)), warnings
+def _render(data: AsBuiltSnapshot, _tmp_path) -> tuple[docx.document.Document, list[str]]:
+    raw, warnings = render_document(documents_for(RunMode.FULL_ONBOARDING, [])[-1], data)
+    return docx.Document(io.BytesIO(raw)), warnings
 
 
 def _section(doc) -> tuple[list[str], list[list[list[str]]]]:
@@ -97,7 +96,7 @@ def test_the_section_follows_checkhealth_before_the_run_sections(tmp_path):
     doc, _ = _render(_data("rack13"), tmp_path)
     h1 = [p.text.strip() for p in doc.paragraphs if p.style.name == "Heading 1"]
     i = next(k for k, t in enumerate(h1) if "checkhealth" in t.lower())
-    assert h1[i + 1:i + 3] == [HANDOVER_HEADING, "Hosts and host sets"]
+    assert h1[i + 1:i + 3] == [HANDOVER_HEADING, "Storage provisioning"]
     paragraphs, _ = _section(doc)
     assert [p for p in paragraphs if p in ("Alerts", "Capacity")] == ["Alerts", "Capacity"]
     assert paragraphs[-2] == ("This section was read from the array at 2026-11-16 17:57 UTC "

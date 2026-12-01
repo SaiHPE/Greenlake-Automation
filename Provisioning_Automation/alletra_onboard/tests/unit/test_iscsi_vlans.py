@@ -1022,19 +1022,24 @@ async def test_verify_reads_no_iscsi_vlans_when_the_sheet_has_none(tmp_path):
     assert event.data["report"]["iscsi_vlans"] == [] and "iSCSI" not in event.message
 
 
-def test_the_as_built_lists_every_vlan_interface_with_its_port_state_and_the_switch_sentence(tmp_path):
+def test_the_as_built_lists_every_vlan_interface_with_its_port_state_and_the_switch_sentence():
+    import io
+
     import docx
     from docx.oxml.ns import qn
 
-    from alletra_onboard.application.documents.asbuilt import AsBuiltData, generate_asbuilt
+    from alletra_onboard.application.documents.compose import render_document
+    from alletra_onboard.application.documents.snapshot import AsBuiltSnapshot
+    from alletra_onboard.domain.asbuilt import documents_for
+    from alletra_onboard.domain.workflow import RunMode
 
-    data = AsBuiltData(
+    data = AsBuiltSnapshot(
         name="DHCI_B10K", showport=(E18U31_NOW / "showport.txt").read_text(), showport_iscsivlans=_tagged_e18u31(),
         iscsi_network_rows=[_req(gw="").model_dump(), _req("1:4:1", ip="192.0.2.12", gw="").model_dump()],
         iscsi_set_up_in_run=[("0:4:1", 120)],
     )
-    out, warnings = generate_asbuilt(data, tmp_path / "asbuilt.docx")
-    doc = docx.Document(str(out))
+    raw, warnings = render_document(documents_for(RunMode.PROVISION_ONLY, [])[-1], data)
+    doc = docx.Document(io.BytesIO(raw))
     text = "".join(t.text or "" for t in doc.element.body.iter(qn("w:t")))
     assert "iSCSI network" in [p.text for p in doc.paragraphs if p.style.name == "Heading 1"]
     table = next([[c.text.strip() for c in r.cells] for r in t.rows] for t in doc.tables
@@ -1046,45 +1051,50 @@ def test_the_as_built_lists_every_vlan_interface_with_its_port_state_and_the_swi
     assert not [w for w in warnings if "iscsivlans" in w]
 
 
-def test_the_as_built_keeps_the_change_window_lines_for_a_gateway_the_array_does_not_have(tmp_path):
+def test_the_as_built_keeps_the_change_window_lines_for_a_gateway_the_array_does_not_have():
     """ADR 0017 amended 2026-11-17: the sheet's gateway is not on the array (the tool never sets it), so the
     as-built says why and keeps the change-window lines; a row without a gateway adds nothing."""
+    import io
+
     import docx
     from docx.oxml.ns import qn
 
-    from alletra_onboard.application.documents.asbuilt import AsBuiltData, generate_asbuilt
+    from alletra_onboard.application.documents.compose import render_document
+    from alletra_onboard.application.documents.snapshot import AsBuiltSnapshot
+    from alletra_onboard.domain.asbuilt import documents_for
+    from alletra_onboard.domain.workflow import RunMode
 
-    data = AsBuiltData(
+    plan = documents_for(RunMode.PROVISION_ONLY, [])[-1]
+    data = AsBuiltSnapshot(
         name="DHCI_B10K", showport=(E18U31_NOW / "showport.txt").read_text(), showport_iscsivlans=_tagged_e18u31(),
         iscsi_network_rows=[_req().model_dump()], iscsi_set_up_in_run=[("0:4:1", 120)],
     )
-    out, _warnings = generate_asbuilt(data, tmp_path / "asbuilt.docx")
-    text = "".join(t.text or "" for t in docx.Document(str(out)).element.body.iter(qn("w:t")))
+    raw, _warnings = render_document(plan, data)
+    text = "".join(t.text or "" for t in docx.Document(io.BytesIO(raw)).element.body.iter(qn("w:t")))
     assert "Gateways for a change window" in text
     assert "The sheet gives a gateway for 0:4:1 VLAN 120, and the array has none. The tool does not set these gateways." in text
     assert ("controlport offline 0:4:1" in text and "controliscsiport gw 192.0.2.1 -vlan 120 -f 0:4:1" in text
             and "controlport rst -f 0:4:1" in text)
 
-    data.iscsi_network_rows = [_req(gw="").model_dump()]
-    out, _warnings = generate_asbuilt(data, tmp_path / "asbuilt2.docx")
-    text = "".join(t.text or "" for t in docx.Document(str(out)).element.body.iter(qn("w:t")))
+    data = data.model_copy(update={"iscsi_network_rows": [_req(gw="").model_dump()]})
+    raw, _warnings = render_document(plan, data)
+    text = "".join(t.text or "" for t in docx.Document(io.BytesIO(raw)).element.body.iter(qn("w:t")))
     assert "change window" not in text
 
 
 def test_the_as_built_names_a_failed_iscsivlans_read_and_the_run_records_take_the_plans_adds():
     from types import SimpleNamespace
 
-    from alletra_onboard.application.documents import steps as st
-    from alletra_onboard.application.documents.asbuilt import AsBuiltData
+    from alletra_onboard.application.documents import collect
+    from alletra_onboard.application.documents.snapshot import AsBuiltSnapshot
 
     plan = {"actions": [{"nsp": "0:4:1", "vlan_id": 120, "state": "create"}, {"nsp": "1:4:1", "vlan_id": 120, "state": "exists"}]}
     events = [SimpleNamespace(event_type="ports.previewed", data={"iscsi": {"plan": plan}}, created_at="t1"),
               SimpleNamespace(event_type="ports.completed", data={"iscsi": None}, created_at="t2")]
     coord = SimpleNamespace(list_events=lambda run_id: events, list_commands=lambda run_id, since=0: [])
-    data = AsBuiltData()
-    st.DocumentSteps(coord=coord)._run_records("r1", data)
+    data = AsBuiltSnapshot.model_validate(collect.collect_run_records(coord.list_events("r1"), coord.list_commands("r1")))
     assert data.iscsi_set_up_in_run == [("0:4:1", 120)]
-    assert ("showport_iscsivlans", "showport -iscsivlans") in st.DocumentSteps._ASBUILT_LISTINGS
+    assert ("showport_iscsivlans", "showport -iscsivlans") in collect.ASBUILT_LISTINGS
 
 
 @pytest.mark.parametrize("over, why", [
@@ -1092,16 +1102,19 @@ def test_the_as_built_names_a_failed_iscsivlans_read_and_the_run_records_take_th
     ({"showport_iscsivlans": "Error: Invalid option -iscsivlans"}, "Error: Invalid option -iscsivlans"),
     ({"showport_iscsivlans": _tagged_e18u31(tag="9999")}, "neither a tag from 1 to 4094 nor untagged"),
 ])
-def test_the_as_built_names_an_iscsivlans_read_it_could_not_use_even_without_sheet_rows(tmp_path, over, why):
+def test_the_as_built_names_an_iscsivlans_read_it_could_not_use_even_without_sheet_rows(over, why):
     """Without the read the document cannot know whether the array has an interface, so it says so."""
+    import io
+
     import docx
 
-    from alletra_onboard.application.documents.asbuilt import AsBuiltData, generate_asbuilt
+    from alletra_onboard.application.documents.compose import render_document
+    from alletra_onboard.application.documents.snapshot import AsBuiltSnapshot
+    from alletra_onboard.domain.asbuilt import documents_for
+    from alletra_onboard.domain.workflow import RunMode
 
-    data = AsBuiltData(name="DHCI_B10K", showport=(E18U31_NOW / "showport.txt").read_text())
-    for key, value in over.items():
-        setattr(data, key, value)
-    out, warnings = generate_asbuilt(data, tmp_path / "asbuilt.docx")
-    doc = docx.Document(str(out))
+    data = AsBuiltSnapshot(name="DHCI_B10K", showport=(E18U31_NOW / "showport.txt").read_text(), **over)
+    raw, warnings = render_document(documents_for(RunMode.PROVISION_ONLY, [])[-1], data)
+    doc = docx.Document(io.BytesIO(raw))
     assert "iSCSI network" in [p.text for p in doc.paragraphs if p.style.name == "Heading 1"]
     assert any("showport -iscsivlans" in w and why in w for w in warnings)

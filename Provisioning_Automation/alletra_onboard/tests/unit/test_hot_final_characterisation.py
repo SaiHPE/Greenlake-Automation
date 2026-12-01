@@ -13,16 +13,19 @@ readable literal assertions.
 
 from __future__ import annotations
 
+import io
 from pathlib import Path
 
 import docx
 import pytest
 
 from alletra_onboard.application.documents import handover
-from alletra_onboard.application.documents.asbuilt import AsBuiltData, generate_asbuilt
+from alletra_onboard.application.documents.compose import render_document
+from alletra_onboard.application.documents.snapshot import AsBuiltSnapshot
 from alletra_onboard.application.documents.verification import _health_issues
 from alletra_onboard.application.provisioning import path_verify, peer_ports, peer_ports_read
-from alletra_onboard.domain.discovery import EthernetPort
+from alletra_onboard.domain.asbuilt import documents_for
+from alletra_onboard.domain.discovery import DiscoveryReport, EthernetPort
 from alletra_onboard.domain.peer_ports import (
     PeerPortIntent,
     PeerPortRequest,
@@ -42,6 +45,7 @@ from alletra_onboard.domain.unified_file import (
     FileShareRecord,
     FileSystemRecord,
 )
+from alletra_onboard.domain.workflow import RunMode
 
 FIX = Path(__file__).resolve().parents[1] / "fixtures"
 HANDOVER_FIX = FIX / "handover"
@@ -55,8 +59,8 @@ def _capture(path: Path) -> str:
     return text.split("\n", 1)[1] if text.startswith("#") else text
 
 
-def _read_doc(path: Path) -> tuple[docx.document.Document, list[str], dict[tuple[str, ...], list[list[str]]]]:
-    doc = docx.Document(str(path))
+def _read_doc(src: Path | bytes) -> tuple[docx.document.Document, list[str], dict[tuple[str, ...], list[list[str]]]]:
+    doc = docx.Document(io.BytesIO(src)) if isinstance(src, bytes) else docx.Document(str(src))
     paras = [p.text for p in doc.paragraphs if p.text.strip()]
     tables: dict[tuple[str, ...], list[list[str]]] = {}
     for tbl in doc.tables:
@@ -460,8 +464,12 @@ def test_asbuilt_split_placeholders_and_missing_headings_warning(tmp_path):
     hdr.add_run("Name>")
     d.save(str(tpl))
 
-    out, warnings = generate_asbuilt(AsBuiltData(customer="Contoso", site="BLR"), tmp_path / "out.docx", template=tpl)
-    doc = docx.Document(str(out))
+    raw, warnings = render_document(
+        documents_for(RunMode.FULL_ONBOARDING, [])[0],
+        AsBuiltSnapshot(customer="Contoso", site="BLR"),
+        template=tpl,
+    )
+    doc = docx.Document(io.BytesIO(raw))
     assert doc.paragraphs[0].text == "Hello Contoso at BLR and <Unknown Tag>"
     assert doc.sections[0].header.paragraphs[0].text == "Contoso"
     assert warnings == [
@@ -475,7 +483,7 @@ def test_asbuilt_split_placeholders_and_missing_headings_warning(tmp_path):
 
 
 def test_asbuilt_zoning_iscsi_peer_ports_file_and_failover_sections(tmp_path):
-    data = AsBuiltData(
+    data = AsBuiltSnapshot(
         customer="Contoso",
         site="BLR",
         application_workload="vSphere",
@@ -621,9 +629,10 @@ def test_asbuilt_zoning_iscsi_peer_ports_file_and_failover_sections(tmp_path):
                 },
             ],
         },
+        discovery=DiscoveryReport(),
     )
-    out, warnings = generate_asbuilt(data, tmp_path / "full.docx")
-    _doc, paras, tables = _read_doc(out)
+    raw, warnings = render_document(documents_for(RunMode.CUSTOM, ["replicate", "failover_test"])[-1], data)
+    _doc, paras, tables = _read_doc(raw)
     assert warnings == [
         "The replication section could not read this array (not read); its states are missing.",
         "The replication section could not read the peer array (not read); the peer's columns are empty.",
@@ -670,7 +679,7 @@ def test_asbuilt_zoning_iscsi_peer_ports_file_and_failover_sections(tmp_path):
 
 
 def test_asbuilt_iscsi_unreadable_and_peer_ports_warning_and_file_empty_edges(tmp_path):
-    data = AsBuiltData(
+    data = AsBuiltSnapshot(
         customer="Contoso",
         site="BLR",
         application_workload="vSphere",
@@ -681,9 +690,10 @@ def test_asbuilt_iscsi_unreadable_and_peer_ports_warning_and_file_empty_edges(tm
         file_ports=[],
         file_report=FileReport(service=FileService(uid="fs-svc-off", enabled=False, nodes=[]), file_systems=[], shares=[]),
         zoning_report={"iscsi_hosts": {"lin1": ["0:4:1"], "lin2": []}, "zoned_hosts": ["lin1"], "unverified_hosts": ["fc1"]},
+        discovery=DiscoveryReport(),
     )
-    out, warnings = generate_asbuilt(data, tmp_path / "edges.docx")
-    _doc, paras, _tables = _read_doc(out)
+    raw, warnings = render_document(documents_for(RunMode.FULL_ONBOARDING, [])[-1], data)
+    _doc, paras, _tables = _read_doc(raw)
     assert "`showport -iscsivlans` could not be read: Error: Invalid option -iscsivlans" in paras
     assert warnings == [
         "`showport -iscsivlans` could not be read (Error: Invalid option -iscsivlans); the iSCSI network section is empty.",
@@ -701,7 +711,7 @@ def test_asbuilt_iscsi_unreadable_and_peer_ports_warning_and_file_empty_edges(tm
 
 
 def test_asbuilt_file_service_not_read_lists_only_ports_and_skips_file_systems(tmp_path):
-    data = AsBuiltData(
+    data = AsBuiltSnapshot(
         customer="Contoso",
         site="BLR",
         application_workload="vSphere",
@@ -713,9 +723,10 @@ def test_asbuilt_file_service_not_read_lists_only_ports_and_skips_file_systems(t
             file_systems=[FileSystemRecord(uid="f1", name="fs1", size_mib=1024, reduce=False, share_count=0, owner_node=0, state="STATE_NORMAL")],
             shares=[],
         ),
+        discovery=DiscoveryReport(),
     )
-    out, warnings = generate_asbuilt(data, tmp_path / "file_not_read.docx")
-    _doc, paras, tables = _read_doc(out)
+    raw, warnings = render_document(documents_for(RunMode.FULL_ONBOARDING, [])[-1], data)
+    _doc, paras, tables = _read_doc(raw)
     assert warnings == ["The File service section lists only the File ports: the file service was not read"]
     assert ("Port", "Address", "Gateway", "VLAN", "MTU", "Link") in tables
     assert "File systems" not in paras and "Shares" not in paras

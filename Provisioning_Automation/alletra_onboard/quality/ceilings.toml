@@ -38,7 +38,6 @@
 "src/alletra_onboard/application/documents/asbuilt_docx.py :: _cell_text :: PLR0913" = 6
 "src/alletra_onboard/application/documents/asbuilt_docx.py :: hpe_table :: PLR0913" = 7
 "src/alletra_onboard/application/documents/steps.py :: DocumentSteps.__init__ :: PLR0913" = 9
-"src/alletra_onboard/application/documents/steps.py :: DocumentSteps._run_asbuilt :: PLR0913" = 9
 "src/alletra_onboard/application/documents/steps.py :: DocumentSteps.start_asbuilt :: PLR0913" = 7
 "src/alletra_onboard/application/onboarding/greenlake_provision.py :: GreenLakeProvisioningService.__init__ :: PLR0913" = 6
 "src/alletra_onboard/application/onboarding/steps.py :: OnboardingSteps._run_cloudinit :: C901" = 13
@@ -79,21 +78,12 @@
 # BLE001 is E1, S110 and S112 are E2, PLC0415 is L6, PGH003 and RUF100 are T3, ERA001, FIX and TD are C1.
 "src/alletra_onboard/adapters/array/wsapi_client.py :: _record_calls :: SLF001" = 1
 "src/alletra_onboard/adapters/system/clock.py :: clock_status :: BLE001" = 1
-"src/alletra_onboard/application/documents/asbuilt.py :: _add_checkhealth_after :: SLF001" = 1
-"src/alletra_onboard/application/documents/asbuilt.py :: _add_inventory_after :: SLF001" = 1
-"src/alletra_onboard/application/documents/asbuilt.py :: _drop_blank_paragraphs_after :: SLF001" = 1
-"src/alletra_onboard/application/documents/asbuilt.py :: _insert_mono_after :: SLF001" = 2
-"src/alletra_onboard/application/documents/asbuilt.py :: _place_after :: SLF001" = 2
-"src/alletra_onboard/application/documents/asbuilt.py :: _set_cell_text :: SLF001" = 2
-"src/alletra_onboard/application/documents/asbuilt.py :: _start_sections_on_new_pages :: SLF001" = 1
-"src/alletra_onboard/application/documents/asbuilt.py :: _text_parts :: SLF001" = 1
 "src/alletra_onboard/application/documents/asbuilt_docx.py :: _cell_margins :: SLF001" = 1
 "src/alletra_onboard/application/documents/asbuilt_docx.py :: _no_split :: SLF001" = 1
 "src/alletra_onboard/application/documents/asbuilt_docx.py :: _repeat_header :: SLF001" = 1
 "src/alletra_onboard/application/documents/asbuilt_docx.py :: _shade :: SLF001" = 1
 "src/alletra_onboard/application/documents/asbuilt_docx.py :: _table_borders :: SLF001" = 1
 "src/alletra_onboard/application/documents/asbuilt_docx.py :: hpe_table :: SLF001" = 4
-"src/alletra_onboard/application/documents/steps.py :: DocumentSteps._collect_file :: BLE001" = 1
 "src/alletra_onboard/application/documents/steps.py :: DocumentSteps._run_asbuilt :: BLE001" = 1
 "src/alletra_onboard/application/documents/steps.py :: DocumentSteps._run_verify :: BLE001" = 1
 "src/alletra_onboard/application/onboarding/greenlake_preflight.py :: _run_preflight_probe :: BLE001" = 1
@@ -119,17 +109,15 @@
 # 500 lines (src and frontend/src, tests left out). The file may not grow. Characters are counted, not
 # lines, so joining lines changes nothing. Splitting it only to get under a number is not a fix: a
 # split hides a decision, removes duplication or makes behaviour testable on its own.
-"frontend/src/api.ts" = 20536
+"frontend/src/api.ts" = 20419
 "frontend/src/steps/ReplicationStep.tsx" = 38244
 "frontend/src/steps/SnapshotsStep.tsx" = 18400
 "src/alletra_onboard/adapters/array/wsapi_client.py" = 19289
-"src/alletra_onboard/application/documents/asbuilt.py" = 36596
-"src/alletra_onboard/application/documents/steps.py" = 19177
 "src/alletra_onboard/application/platform/init_sheet.py" = 58251
-"src/alletra_onboard/application/provisioning/discovery.py" = 33516
+"src/alletra_onboard/application/provisioning/discovery.py" = 33437
 "src/alletra_onboard/application/provisioning/steps.py" = 28216
 "src/alletra_onboard/application/provisioning/storage_provision.py" = 25505
-"src/alletra_onboard/application/provisioning/zoning_plan.py" = 30565
+"src/alletra_onboard/application/provisioning/zoning_plan.py" = 27353
 "src/alletra_onboard/application/replication/failover.py" = 22887
 "src/alletra_onboard/application/runs/coordinator.py" = 18511
 "src/alletra_onboard/domain/provisioning.py" = 18310

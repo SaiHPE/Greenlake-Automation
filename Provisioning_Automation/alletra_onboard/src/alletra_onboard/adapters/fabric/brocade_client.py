@@ -37,7 +37,7 @@ _log = structlog.get_logger(__name__)
 
 ALLOWED_READ = (
     "cfgshow", "zoneshow", "alishow", "nsshow", "nscamshow", "nsallshow", "fabricshow", "switchshow",
-    "cfgtransshow",
+    "cfgtransshow", "chassisshow", "firmwareshow",
 )
 # `;` stays forbidden everywhere: with no write verbs there is no command whose quoted argument
 # legitimately contains one.
@@ -116,14 +116,23 @@ class BrocadeClient:
     def cfgtransshow(self) -> str:
         return self.read("cfgtransshow")
 
+    def chassisshow(self) -> str:
+        return self.read("chassisshow")
+
+    def firmwareshow(self) -> str:
+        return self.read("firmwareshow")
+
     # ------------------------------------------------------------------ internals
 
     def _guard(self, command: str) -> None:
         if any(ch in command for ch in _FORBIDDEN_CHARS):
             raise BrocadeRefused("refused: command contains a forbidden shell metacharacter")
-        base = command.split()[0] if command.split() else ""
+        parts = command.split()
+        base = parts[0] if parts else ""
         if base not in ALLOWED_READ:
             raise BrocadeRefused(f"refused: '{base}' is not an allowed read-only command")
+        if len(parts) > 1:
+            raise BrocadeRefused(f"refused: '{base}' takes no arguments on this read-only client")
 
     def _exec(self, command: str) -> str:
         started = time.monotonic()
