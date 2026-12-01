@@ -23,7 +23,13 @@ from alletra_onboard.domain.workflow import STEP_REGISTRY
 APP = Path(__file__).resolve().parents[2]
 LAB = APP / "lab"
 FRONTEND = APP / "frontend" / "src"
-SCRIPTS = ("failed_apply_lab.py", "init_walk_lab.py", "ui_live_lab.py", "ui_provision_lab.py")
+SCRIPTS = (
+    "asbuilt_stage_lab.py",
+    "failed_apply_lab.py",
+    "init_walk_lab.py",
+    "ui_live_lab.py",
+    "ui_provision_lab.py",
+)
 
 # Read by a script but made elsewhere, or built from parts: what to find instead, where, and why.
 ELSEWHERE: dict[str, tuple[str, str, str]] = {
