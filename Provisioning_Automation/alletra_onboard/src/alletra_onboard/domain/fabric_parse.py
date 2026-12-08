@@ -317,7 +317,7 @@ def parse_fabric_nameserver(nsshow_text: str, nscam_text: str = "") -> dict[str,
         return parse_nameserver(nsshow_text)
     if not nsshow_text:
         return parse_nameserver(nscam_text)
-    return parse_nameserver(nsshow_text + "\n" + nscam_text)
+    return {**parse_nameserver(nscam_text), **parse_nameserver(nsshow_text)}
 
 
 def parse_nscam_ports(

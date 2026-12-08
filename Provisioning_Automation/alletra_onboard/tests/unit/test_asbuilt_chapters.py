@@ -322,6 +322,17 @@ def test_multiswitch_fabric_uses_nscamshow_for_port_map_and_zoning_fabric():
     esx_row = next(r for r in zview.host_rows if r.server == "ESX1")
     assert esx_row.fabric == "A"
 
+    # Naming reference prefers a host with active array logins over an unlogged host listed earlier
+    mixed_showhost = (
+        "Id Name     Persona       -WWN/iSCSI_Name- Port  IP_addr\n"
+        " 1 AAA_OFF  VMware        1000D0BF9CB7A3C9 ---   n/a\n"
+        " 2 ESX1     VMware        100070106FE9A979 0:3:1 n/a\n"
+    )
+    snap_mixed = snap.model_copy(update={"showhost_d": mixed_showhost})
+    zview_mixed = build_zoning_view(snap_mixed)
+    assert zview_mixed.host_alias_example == "ESX1_hba1"
+    assert zview_mixed.zone_example.startswith("ESX1_hba1_CZ2D320BT1_")
+
     # A host present in a switch's nscamshow on one fabric with NO array ports seen must NOT
     # emit a contradictory "logs in to the array on Fabric X only." observation.
     unlogged_showhost = (

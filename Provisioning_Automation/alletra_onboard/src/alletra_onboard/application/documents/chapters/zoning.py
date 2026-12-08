@@ -250,7 +250,8 @@ def _same_fabric_example(
 ) -> tuple[str, str, str]:
     """Pick a real host WWPN and array port on the same fabric; empty strings if none exist (L1)."""
     fab_ports = {entry.label: entry.ports[0] for entry in ports_by_fab if entry.ports}
-    for row in rows:
+    ordered = [r for r in rows if r.ports_seen] + [r for r in rows if not r.ports_seen]
+    for row in ordered:
         row_fabs = [x.strip() for x in row.fabric.split(",") if x.strip()]
         for fab in row_fabs:
             nsp = fab_ports.get(fab)

@@ -162,6 +162,24 @@ def test_parse_nscam_ports_parses_remote_array_and_npiv_initiator_but_skips_targ
     assert esx1.device.is_npiv_initiator and not esx1.device.is_npiv_shadow
 
 
+def test_parse_fabric_nameserver_prefers_local_nsshow_without_cross_output_bleed():
+    local = (
+        " N    1b0200;      3;20:34:00:02:ac:02:de:f6;2f:f7:00:02:ac:02:de:f6; na\n"
+        '    PortSymb: [31] "CZ2D320BT1 - 0:3:4 - HPE64004-B"\n'
+        "    Port Index: 2\n"
+    )
+    remote = (
+        "    Device link speed: 8G\n"  # stray pre-entry line in remote output must not attach to local
+        " N    170c00;      3;20:34:00:02:ac:02:de:f6;2f:f7:00:02:ac:02:de:f6; na\n"
+        "    Port Index: 99\n"
+    )
+    combined = fp.parse_fabric_nameserver(local, remote)
+    dev = combined["20340002AC02DEF6"]
+    assert dev.pid == "1b0200"
+    assert dev.port_index == 2
+    assert dev.link_speed == ""
+
+
 # ------------------------------------------------------------------ BrocadeClient read-only allowlist
 
 @pytest.mark.parametrize("cmd", ["chassisshow", "firmwareshow"])
