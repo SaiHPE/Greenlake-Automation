@@ -16,7 +16,7 @@ from alletra_onboard.application.documents.chapters.base import Chapter
 from alletra_onboard.application.documents.snapshot import AsBuiltSnapshot
 from alletra_onboard.application.provisioning.discovery import UNCLAIMED_HOST, parse_showhost
 from alletra_onboard.domain.asbuilt import CH_ZONING
-from alletra_onboard.domain.fabric_parse import parse_nameserver
+from alletra_onboard.domain.fabric_parse import parse_fabric_nameserver
 from alletra_onboard.domain.shared import normalize_wwpn, wwpn_colons
 from alletra_onboard.domain.workflow import enabled_steps
 from alletra_onboard.domain.zoning import proposed_array_alias, proposed_host_alias
@@ -80,8 +80,9 @@ def _wwpn_fabrics_from_switches(snapshot: AsBuiltSnapshot) -> dict[str, list[str
         if not _switch_was_read(snapshot, label):
             continue
         sr = snapshot.switches[label]
-        for dev in parse_nameserver(sr.outputs.get("nsshow", "")).values():
-            if dev.is_npiv:
+        ns = parse_fabric_nameserver(sr.outputs.get("nsshow", ""), sr.outputs.get("nscamshow", ""))
+        for dev in ns.values():
+            if dev.is_npiv_shadow:
                 continue
             w = normalize_wwpn(dev.wwpn)
             fabrics.setdefault(w, [])
@@ -115,8 +116,9 @@ def _switch_array_ports(snapshot: AsBuiltSnapshot, label: str) -> list[str]:
     sr = snapshot.switches[label]
     serial = snapshot.serial_no.upper()
     ports: list[str] = []
-    for dev in parse_nameserver(sr.outputs.get("nsshow", "")).values():
-        if dev.is_npiv or not dev.array_nsp:
+    ns = parse_fabric_nameserver(sr.outputs.get("nsshow", ""), sr.outputs.get("nscamshow", ""))
+    for dev in ns.values():
+        if dev.is_npiv_shadow or not dev.array_nsp:
             continue
         if serial and dev.array_serial and dev.array_serial.upper() != serial:
             continue
@@ -212,6 +214,8 @@ def _single_fabric_observations(snapshot: AsBuiltSnapshot, rows: list[ZoningHost
         return []
     fabrics_per_host: dict[str, set[str]] = {}
     for row in rows:
+        if not row.ports_seen:
+            continue
         for f in (x.strip() for x in row.fabric.split(",") if x.strip()):
             fabrics_per_host.setdefault(row.server, set()).add(f)
     return [

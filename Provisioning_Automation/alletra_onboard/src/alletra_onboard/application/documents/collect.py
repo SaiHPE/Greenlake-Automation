@@ -61,7 +61,7 @@ ASBUILT_LISTINGS: tuple[tuple[str, str], ...] = (
 
 # Read-only Brocade FOS switch reads for the SAN fabric chapter (SPEC-032 R6, R8).
 SWITCH_COMMANDS: tuple[str, ...] = (
-    "switchshow", "nsshow", "fabricshow", "chassisshow", "firmwareshow",
+    "switchshow", "nsshow", "nscamshow", "fabricshow", "chassisshow", "firmwareshow",
 )
 
 # Run event type -> (snapshot field, payload key). The latest event of each type wins.

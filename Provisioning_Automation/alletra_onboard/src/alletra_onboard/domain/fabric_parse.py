@@ -90,6 +90,17 @@ class PortMapEntry:
     device: NsDevice | None = None
 
 
+@dataclass(frozen=True)
+class RemotePortEntry:
+    """One online device logged into a remote switch of the same fabric (from `nscamshow`)."""
+
+    domain: int
+    switch_name: str
+    port: str               # remote switch port index (e.g. "12"), or "" when absent
+    speed: str              # e.g. "16G", or "" when older FOS omits it
+    device: NsDevice
+
+
 def _parse_port_tail(tail: str) -> tuple[str, str, bool, str, str]:
     """Return (port_type, connected_wwpn, is_npiv, remote_wwn, remote_name) from the port tail."""
     cleaned = tail.strip()
@@ -253,11 +264,22 @@ def _apply_ns_permanent_wwpn(device: NsDevice, value: str) -> None:
     device.permanent_wwpn = normalize_wwpn(value)
 
 
+def _apply_ns_port_index(device: NsDevice, value: str) -> None:
+    if value.strip().isdigit():
+        device.port_index = int(value.strip())
+
+
+def _apply_ns_link_speed(device: NsDevice, value: str) -> None:
+    device.link_speed = value.strip()
+
+
 _NS_FIELDS: tuple[tuple[re.Pattern[str], Callable[[NsDevice, str], None]], ...] = (
     (re.compile(r'PortSymb:\s*\[\d+\]\s*"(.*)"'), _apply_ns_port_symb),
     (re.compile(r'NodeSymb:\s*\[\d+\]\s*"(.*)"'), _apply_ns_node_symb),
     (re.compile(r"Device type:\s*(.+)"), _apply_ns_device_type),
     (re.compile(r"Permanent Port Name:\s*(\S+)"), _apply_ns_permanent_wwpn),
+    (re.compile(r"Port Index:\s*(\d+)"), _apply_ns_port_index),
+    (re.compile(r"Device [Ll]ink speed:\s*(\S+)"), _apply_ns_link_speed),
 )
 
 
@@ -289,15 +311,54 @@ def parse_nameserver(text: str) -> dict[str, NsDevice]:
     return devices
 
 
+def parse_fabric_nameserver(nsshow_text: str, nscam_text: str = "") -> dict[str, NsDevice]:
+    """Combined fabric-wide name server (`nsshow` local + `nscamshow` remote switches)."""
+    if not nscam_text:
+        return parse_nameserver(nsshow_text)
+    if not nsshow_text:
+        return parse_nameserver(nscam_text)
+    return parse_nameserver(nsshow_text + "\n" + nscam_text)
+
+
+def parse_nscam_ports(
+    nscam_text: str, fabric: FabricShowInfo | None = None,
+) -> list[RemotePortEntry]:
+    """Parse `nscamshow` remote-switch entries into port-map rows (skipping NPIV target shadows)."""
+    if not (nscam_text or "").strip():
+        return []
+    by_domain = fabric.by_domain if fabric is not None else {}
+    rows: list[RemotePortEntry] = []
+    for dev in parse_nameserver(nscam_text).values():
+        if dev.is_npiv_shadow or len(dev.pid) < 2:
+            continue
+        try:
+            domain = int(dev.pid[:2], 16)
+        except ValueError:
+            continue
+        sw = by_domain.get(domain)
+        sw_name = sw.name if sw is not None and sw.name else f"Domain {domain}"
+        port = str(dev.port_index) if dev.port_index is not None else ""
+        rows.append(
+            RemotePortEntry(
+                domain=domain,
+                switch_name=sw_name,
+                port=port,
+                speed=dev.link_speed,
+                device=dev,
+            ),
+        )
+    return rows
+
+
 def join_switch_ports(switch: SwitchInfo, ns: dict[str, NsDevice]) -> list[PortMapEntry]:
     """Join `switchshow` ports with physical `nsshow` entries by PID[:4] == Address[:4].
 
-    Never assumes port index equals FC area. Skips NPIV shadow entries (one row per physical
-    login) and includes online E-Ports with `device=None`.
+    Never assumes port index equals FC area. Skips array NPIV shadow entries (one row per physical
+    target login) and includes online E-Ports with `device=None`.
     """
     by_area: dict[str, list[NsDevice]] = {}
     for dev in ns.values():
-        if dev.is_npiv or len(dev.pid) < 4:
+        if dev.is_npiv_shadow or len(dev.pid) < 4:
             continue
         by_area.setdefault(dev.pid[:4].lower(), []).append(dev)
 

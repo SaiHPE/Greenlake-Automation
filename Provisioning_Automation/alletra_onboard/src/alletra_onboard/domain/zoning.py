@@ -74,12 +74,24 @@ class NsDevice(BaseModel):
     os: str = ""                # from NodeSymb "OS:<text>"
     array_serial: str = ""      # from an array port's PortSymb ("" for hosts)
     array_nsp: str = ""         # n:s:p from the same ("" for hosts)
+    port_index: int | None = None  # from "Port Index: <N>" in nsshow/nscamshow
+    link_speed: str = ""        # from "Device [Ll]ink speed: <speed>" in nsshow/nscamshow
 
     @property
     def is_npiv(self) -> bool:
         return "npiv" in self.device_type.lower() or (
             bool(self.permanent_wwpn) and self.permanent_wwpn != self.wwpn
         )
+
+    @property
+    def is_npiv_initiator(self) -> bool:
+        """Blade / Synergy / Access Gateway host login over NPIV (real host, not an array shadow)."""
+        return self.device_type.strip().lower() == "npiv initiator" and not self.array_nsp
+
+    @property
+    def is_npiv_shadow(self) -> bool:
+        """Array FC-NVMe NPIV shadow entry (never a physical port or real host login)."""
+        return self.is_npiv and not self.is_npiv_initiator
 
     @property
     def is_physical_initiator(self) -> bool:

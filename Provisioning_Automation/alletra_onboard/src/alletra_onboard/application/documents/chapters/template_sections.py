@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import copy
+
 from docx.oxml.ns import qn
 from docx.shared import Pt
 from docx.text.paragraph import Paragraph
@@ -44,11 +46,19 @@ def norm_label(text: str) -> str:
     return " ".join(str(text).split()).strip().rstrip(":").strip()
 
 
+_W14_NS = "http://schemas.microsoft.com/office/word/2010/wordml"
+_CLONE_DROP_ATTRS = (f"{{{_W14_NS}}}paraId", f"{{{_W14_NS}}}textId")
+
+
 def _set_cell_text(cell, text: str, *, blank_fallback: str = "-") -> None:
     first = cell.paragraphs[0]
-    for run in list(first.runs):
-        run.element.getparent().remove(run.element)
-    first.add_run(text if text else blank_fallback)
+    value = text if text else blank_fallback
+    if first.runs:
+        first.runs[0].text = value
+        for run in list(first.runs[1:]):
+            run.element.getparent().remove(run.element)
+    else:
+        first.add_run(value)
     for extra in cell.paragraphs[1:]:
         p_el = xml_of(extra)
         p_el.getparent().remove(p_el)
@@ -61,15 +71,52 @@ def _find_config_table(doc):
     return None
 
 
-def _ensure_extra_row(table, label: str, value: str) -> None:
-    """Update or append a Site/WWN row in Table 01 (SPEC-032 R7; blank if empty, never 'None')."""
+def _clone_tr(row):
+    src_p = xml_of(row.cells[0].paragraphs[0])
+    src_tr = src_p.getparent().getparent()  # w:p -> w:tc -> w:tr
+    cloned = copy.deepcopy(src_tr)
+    for el in cloned.iter():
+        for attr in _CLONE_DROP_ATTRS:
+            el.attrib.pop(attr, None)
+    return src_tr, cloned
+
+
+def _find_row_index(table, label: str) -> int | None:
     target = label.lower()
-    for row in table.rows:
+    for idx, row in enumerate(table.rows):
         if row.cells and norm_label(row.cells[0].text).lower() == target and len(row.cells) > 1:
-            _set_cell_text(row.cells[1], value, blank_fallback="")
-            return
+            return idx
+    return None
+
+
+def _insert_styled_row(table, *, before: str | None = None, after: str | None = None):
+    """Clone an anchor row's XML and insert before/after it so borders, green fill and fonts match."""
+    anchor_label = before or after
+    anchor_idx = _find_row_index(table, anchor_label) if anchor_label else None
+    if anchor_idx is not None:
+        src_tr, cloned = _clone_tr(table.rows[anchor_idx])
+        if before is not None:
+            src_tr.addprevious(cloned)
+            return table.rows[anchor_idx]
+        src_tr.addnext(cloned)
+        return table.rows[anchor_idx + 1]
+    if len(table.rows) >= 2 and len(table.rows[-1].cells) >= 2:
+        _src_tr, cloned = _clone_tr(table.rows[-1])
+        xml_of(table).append(cloned)
+        return table.rows[-1]
+    return table.add_row()
+
+
+def _ensure_extra_row(
+    table, label: str, value: str, *, before: str | None = None, after: str | None = None,
+) -> None:
+    """Update or insert a Site/WWN row in Table 01 (SPEC-032 R7; blank if empty, never 'None')."""
+    existing = _find_row_index(table, label)
+    if existing is not None:
+        _set_cell_text(table.rows[existing].cells[1], value, blank_fallback="")
+        return
     if len(table.columns) >= 2:
-        new_row = table.add_row()
+        new_row = _insert_styled_row(table, before=before, after=after)
         _set_cell_text(new_row.cells[0], label, blank_fallback="")
         _set_cell_text(new_row.cells[1], value, blank_fallback="")
 
@@ -100,8 +147,8 @@ def render_array_config(doc, snapshot: AsBuiltSnapshot, _warnings: list[str]) ->
             _set_cell_text(row.cells[1], values[key])
             if key.startswith("nvme ssd disks ("):
                 _set_cell_text(row.cells[0], "NVMe SSD Disks")
-    _ensure_extra_row(table, "Site", snapshot.site or "")
-    _ensure_extra_row(table, "WWN", snapshot.wwn or "")
+    _ensure_extra_row(table, "Site", snapshot.site or "", before="Name")
+    _ensure_extra_row(table, "WWN", snapshot.wwn or "", after="Serial No")
 
 
 def find_template_heading(doc, needle: str) -> Paragraph | None:

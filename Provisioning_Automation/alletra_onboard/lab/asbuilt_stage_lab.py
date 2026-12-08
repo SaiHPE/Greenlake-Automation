@@ -265,33 +265,36 @@ def parse_raw_switch(sw_out):
             if m:
                 info["eport_wwns"].add(norm_wwpn(m.group(0)))
 
-    # Parse nsshow entries: track wwpn and permanent port name to separate physical vs NPIV shadows
-    cur_wwpn = ""
-    cur_perm = ""
-    cur_npiv = False
+    # Parse nsshow + nscamshow entries: separate physical/NPIV-initiator logins from array NPIV shadows
+    for cmd_key in ("nsshow", "nscamshow"):
+        cur_wwpn = ""
+        cur_perm = ""
+        cur_dev_type = ""
 
-    def flush():
-        if not cur_wwpn:
-            return
-        if cur_npiv or (cur_perm and cur_perm != cur_wwpn):
-            info["nsshow_npiv"].add(cur_wwpn)
-        else:
-            info["nsshow_physical"].add(cur_wwpn)
+        def flush():
+            if not cur_wwpn:
+                return
+            is_npiv = ("npiv" in cur_dev_type) or bool(cur_perm and cur_perm != cur_wwpn)
+            is_npiv_init = cur_dev_type.strip() == "npiv initiator"
+            if is_npiv and not is_npiv_init:
+                info["nsshow_npiv"].add(cur_wwpn)
+            else:
+                info["nsshow_physical"].add(cur_wwpn)
 
-    for line in sw_out.get("nsshow", "").splitlines():
-        m = re.match(r"^\s*[NU]\s+[0-9a-fA-F]{6};\s*\d+;([^;]+);", line)
-        if m:
-            flush()
-            cur_wwpn = norm_wwpn(m.group(1))
-            cur_perm = ""
-            cur_npiv = False
-        elif "Permanent Port Name:" in line:
-            pm = WWPN_COLON_RE.search(line)
-            if pm:
-                cur_perm = norm_wwpn(pm.group(0))
-        elif "Device type:" in line and "npiv" in line.lower():
-            cur_npiv = True
-    flush()
+        for line in sw_out.get(cmd_key, "").splitlines():
+            m = re.match(r"^\s*[NU]\s+[0-9a-fA-F]{6};\s*[^;]+;([^;]+);", line)
+            if m:
+                flush()
+                cur_wwpn = norm_wwpn(m.group(1))
+                cur_perm = ""
+                cur_dev_type = ""
+            elif "Permanent Port Name:" in line:
+                pm = WWPN_COLON_RE.search(line)
+                if pm:
+                    cur_perm = norm_wwpn(pm.group(0))
+            elif "Device type:" in line:
+                cur_dev_type = line.split(":", 1)[1].strip().lower()
+        flush()
     return info
 
 
@@ -543,6 +546,28 @@ def verify_replicate_docs(run_id, raw_hosts, unclaimed_wwpns, win_names, raw_vlu
         headings, paras, tables = parsed["discovery_zoning"]
         all_para_text = "\n".join(paras)
 
+        # 0. Table 01 Site & WWN rows carry template green shading + borders in expected positions
+        dz_doc = docx.Document(paths["discovery_zoning"])
+        t01 = next((t for t in dz_doc.tables if any(r.cells and r.cells[0].text.strip() == "DNS Servers" for r in t.rows)), None)
+        if check("Table 01 present in discovery_zoning.docx", t01 is not None):
+            t01_labels = [r.cells[0].text.strip() for r in t01.rows if r.cells]
+            check("Table 01 places Site before Name and WWN after Serial No",
+                  "Site" in t01_labels and "Name" in t01_labels
+                  and t01_labels.index("Site") + 1 == t01_labels.index("Name")
+                  and "WWN" in t01_labels and "Serial No" in t01_labels
+                  and t01_labels.index("WWN") == t01_labels.index("Serial No") + 1,
+                  str(t01_labels[:6]))
+            for extra_lbl in ("Site", "WWN"):
+                erow = next((r for r in t01.rows if r.cells and r.cells[0].text.strip() == extra_lbl), None)
+                shd = erow.cells[0]._tc.find(".//" + qn("w:shd")) if erow is not None else None
+                b0 = erow.cells[0]._tc.find(".//" + qn("w:tcBorders")) if erow is not None else None
+                b1 = erow.cells[1]._tc.find(".//" + qn("w:tcBorders")) if erow is not None else None
+                check("Table 01 '%s' row is styled inside table grid" % extra_lbl,
+                      shd is not None and shd.get(qn("w:fill")) == "00A982" and b0 is not None and b1 is not None)
+        fab_b_para = next((p for p in dz_doc.paragraphs if p.text.strip() == "Fabric B"), None)
+        check("Fabric B heading starts on a new page",
+              fab_b_para is not None and fab_b_para.paragraph_format.page_break_before is True)
+
         # 1. Switch hardware tables vs raw chassisshow / firmwareshow / switchshow
         for fab_label, sw_key in (("A", "f1"), ("B", "f2")):
             raw_sw = sw_info.get(sw_key)
@@ -566,10 +591,19 @@ def verify_replicate_docs(run_id, raw_hosts, unclaimed_wwpns, win_names, raw_vlu
                       (kv.get("Switch WWN") or "").lower() == raw_sw["wwn"],
                       "doc=%r raw=%r" % (kv.get("Switch WWN"), raw_sw["wwn"]))
 
-        # 2. Port map tables vs raw switchshow/nsshow: no foreign WWPNs, no NPIV shadows
+        # 2. Port map tables vs raw switchshow/nsshow/nscamshow: no foreign WWPNs, no NPIV shadows
         in_run_wwpns = set()
         for hn in in_run_names:
             in_run_wwpns.update(raw_hosts.get(hn, {}).get("wwpns", set()))
+        disc_path = os.path.join(OUT, "replicate", "api-discovery.json")
+        if os.path.isfile(disc_path):
+            disc_rep = (json.loads(open(disc_path, encoding="utf-8").read()).get("data") or {}).get("report") or {}
+            for dh in disc_rep.get("hosts") or []:
+                if dh.get("in_run"):
+                    for w in dh.get("wwpns") or []:
+                        nw = norm_wwpn(w)
+                        if nw:
+                            in_run_wwpns.add(nw)
         for fab_label, sw_key in (("A", "f1"), ("B", "f2")):
             raw_sw = sw_info.get(sw_key)
             if not raw_sw:
@@ -738,7 +772,7 @@ def main():
               bool(win_names), "windows=%s" % win_names)
 
         sw_info = {}
-        sw_cmds = ["switchshow", "nsshow", "chassisshow", "firmwareshow", "fabricshow"]
+        sw_cmds = ["switchshow", "nsshow", "nscamshow", "chassisshow", "firmwareshow", "fabricshow"]
         for sw_key, sw_host in (("f1", SW1_HOST), ("f2", SW2_HOST)):
             try:
                 out = ssh_exec(sw_host, "admin", SWITCH_PW, sw_cmds)

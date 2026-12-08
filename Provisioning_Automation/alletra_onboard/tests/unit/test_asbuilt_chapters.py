@@ -198,16 +198,150 @@ def test_layout_contract_per_document_kind(kind: DocumentKind, expected_h1: list
     ]
     assert len(seq_fields) >= 1
 
+    # Fabric B starts on a new page when the SAN fabric chapter is present
+    fab_b_h2 = [p for p in doc.paragraphs if p.text.strip() == "Fabric B" and (p.style.name or "") == "Heading 2"]
+    if fab_b_h2:
+        assert fab_b_h2[0].paragraph_format.page_break_before is True
+
 
 def test_table_01_has_site_and_wwn_and_no_license_row():
     snap = _rack13_snapshot()
     plan = DocumentPlan(kind=DocumentKind.INITIALISATION, title=DOCUMENT_TITLES[DocumentKind.INITIALISATION], chapters=("front_matter", "array_config"))
     raw, _ = render_document(plan, snap)
     doc = _open_docx(raw)
-    t01 = {r.cells[0].text.strip(): r.cells[1].text.strip() for r in doc.tables[1].rows}
+    t01_table = doc.tables[1]
+    labels = [r.cells[0].text.strip() for r in t01_table.rows]
+    t01 = {r.cells[0].text.strip(): r.cells[1].text.strip() for r in t01_table.rows}
     assert t01["Site"] == "Lab DC-1"
     assert t01["WWN"] == "2FF70002AC02D495"
     assert not any("license" in k.lower() for k in t01)
+    # Site sits right before Name; WWN sits right after Serial No
+    assert labels.index("Site") + 1 == labels.index("Name")
+    assert labels.index("WWN") == labels.index("Serial No") + 1
+
+    # Site and WWN rows must inherit Table 01's green label fill, white bold font, and cell borders
+    w14_para_id = "{http://schemas.microsoft.com/office/word/2010/wordml}paraId"
+    para_ids: list[str] = []
+    for label in ("Site", "WWN"):
+        row = next(r for r in t01_table.rows if r.cells[0].text.strip() == label)
+        shd0 = row.cells[0]._tc.find(".//" + qn("w:shd"))
+        assert shd0 is not None and shd0.get(qn("w:fill")) == "00A982", f"{label} missing green fill"
+        assert row.cells[0].paragraphs[0].runs[0].bold is True
+        assert str(row.cells[0].paragraphs[0].runs[0].font.color.rgb) == "FFFFFF"
+        for col_idx in (0, 1):
+            borders = row.cells[col_idx]._tc.find(".//" + qn("w:tcBorders"))
+            assert borders is not None, f"{label} col {col_idx} missing borders"
+            bottom = borders.find(qn("w:bottom"))
+            assert bottom is not None and bottom.get(qn("w:val")) == "single"
+        for el in row._tr.iter():
+            pid = el.attrib.get(w14_para_id)
+            if pid:
+                para_ids.append(pid)
+    assert len(para_ids) == len(set(para_ids))
+
+
+def test_multiswitch_fabric_uses_nscamshow_for_port_map_and_zoning_fabric():
+    """Remote array and run-host ports from nscamshow populate port maps and zoning Fabric column."""
+    vz_dir = FIXTURES / "vz_fabric"
+    sw_a_switchshow = (
+        "switchName:\tSW3700B_D24U32_F1\n"
+        "switchType:\t191.0\n"
+        "switchDomain:\t27\n"
+        "switchWwn:\t10:00:38:ba:b0:cc:71:bc\n"
+        "zoning:\t\tON (F1_CFG)\n"
+        "Index Port Address  Media Speed   State       Proto\n"
+        "==================================================\n"
+        "   0   0   1b0000   id    N32\t  Online      FC  E-Port  10:00:88:94:71:42:3c:20 \"SWG620_H22U14_F1\" (upstream)\n"
+    )
+    sw_a_fabricshow = (
+        "Switch ID   Worldwide Name          Enet IP Addr    FC IP Addr      Name\n"
+        "-------------------------------------------------------------------------\n"
+        " 23: fffc17 10:00:00:27:f8:b5:f1:1a 10.64.127.243   0.0.0.0         \"SW6505_D21U36_F1\"\n"
+        " 27: fffc1b 10:00:38:ba:b0:cc:71:bc 10.64.122.146   0.0.0.0         \"SW3700B_D24U32_F1\"\n"
+        " 83: fffc53 10:00:c4:f5:7c:8b:50:06 10.64.186.6     0.0.0.0         \"SW6600_F23U40_F1\"\n"
+    )
+    switches = {
+        "A": SwitchRead(
+            label="A",
+            host="10.64.122.146",
+            outputs={
+                "switchshow": sw_a_switchshow,
+                "nsshow": (vz_dir / "F1_nsshow.txt").read_text(encoding="utf-8"),
+                "nscamshow": (vz_dir / "F1_nscamshow.txt").read_text(encoding="utf-8"),
+                "fabricshow": sw_a_fabricshow,
+            },
+        ),
+        "B": SwitchRead(label="B", read_error="No switch credentials in this run."),
+    }
+    discovery = DiscoveryReport(
+        array_ports=[
+            ArrayPort(nsp="0:3:1", node=0, slot=3, card_port=1, wwpn="20310002AC02DEF6", link_state="ready", fabric="odd"),
+            ArrayPort(nsp="1:3:1", node=1, slot=3, card_port=1, wwpn="21310002AC02DEF6", link_state="ready", fabric="odd"),
+        ],
+        hosts=[
+            DiscoveredHost(name="ESX1", wwpns=["1000D0BF9CB7A3C9"], in_run=True),
+        ],
+    )
+    showhost = (
+        "Id Name Persona      -WWN/iSCSI_Name- Port  IP_addr\n"
+        " 1 ESX1 VMware       1000D0BF9CB7A3C9 0:3:1 n/a\n"
+        " 1 ESX1 VMware       1000D0BF9CB7A3C9 1:3:1 n/a\n"
+    )
+    snap = AsBuiltSnapshot(
+        serial_no="CZ2D320BT1",
+        wwn="2FF70002AC02DEF6",
+        showhost_d=showhost,
+        switches=switches,
+        discovery=discovery,
+    )
+
+    fview = build_fabric_view(snap)
+    fab_a = next(b for b in fview.fabrics if b.label == "A")
+    by_wwpn = {r.connected_wwpn.replace(":", "").upper(): r for r in fab_a.port_map}
+
+    # Local E-port + remote D22U27 array ports (0:3:1, 1:3:1) + remote NPIV Initiator host (ESX1)
+    assert set(by_wwpn) == {
+        "1000889471423C20",
+        "20310002AC02DEF6",
+        "21310002AC02DEF6",
+        "1000D0BF9CB7A3C9",
+    }
+    assert by_wwpn["20310002AC02DEF6"].port == "SW6505_D21U36_F1 port 12"
+    assert by_wwpn["20310002AC02DEF6"].identified_as == "CZ2D320BT1 port 0:3:1"
+    assert by_wwpn["21310002AC02DEF6"].port == "SW6505_D21U36_F1 port 13"
+    assert by_wwpn["1000D0BF9CB7A3C9"].port == "SW6600_F23U40_F1 port 27"
+    assert by_wwpn["1000D0BF9CB7A3C9"].speed == "8G"
+    assert by_wwpn["1000D0BF9CB7A3C9"].identified_as == "ESX1"
+    # Array ports sentence includes Fabric A remote array ports
+    assert "0:3:1 and 1:3:1 on Fabric A" in fview.array_ports_sentence
+
+    # Zoning chapter resolves Fabric A array ports and ESX1's Fabric column to "A"
+    zview = build_zoning_view(snap)
+    fab_a_ports = next(f for f in zview.array_ports_by_fabric if f.label == "A")
+    assert fab_a_ports.ports == ("0:3:1", "1:3:1")
+    esx_row = next(r for r in zview.host_rows if r.server == "ESX1")
+    assert esx_row.fabric == "A"
+
+    # A host present in a switch's nscamshow on one fabric with NO array ports seen must NOT
+    # emit a contradictory "logs in to the array on Fabric X only." observation.
+    unlogged_showhost = (
+        "Id Name     Persona       -WWN/iSCSI_Name- Port IP_addr\n"
+        " 1 ESX1     VMware        1000D0BF9CB7A3C9 ---  n/a\n"
+    )
+    snap_both_sw = snap.model_copy(
+        update={
+            "showhost_d": unlogged_showhost,
+            "switches": {
+                "A": switches["A"],
+                "B": SwitchRead(label="B", host="10.64.127.244", outputs={}),
+            },
+        },
+    )
+    zview_unlogged = build_zoning_view(snap_both_sw)
+    unlogged_row = next(r for r in zview_unlogged.host_rows if r.server == "ESX1")
+    assert unlogged_row.fabric == "A" and unlogged_row.ports_seen == ()
+    assert not any("logs in to the array on Fabric" in o for o in zview_unlogged.observations)
+    assert any("ESX1 has no FC login on the array." in o for o in zview_unlogged.observations)
 
 
 # ------------------------------------------------------------------ rack13 oracle tests

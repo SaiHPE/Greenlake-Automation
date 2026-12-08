@@ -23,6 +23,7 @@ from alletra_onboard.domain.fabric_parse import (
     parse_fabricshow,
     parse_firmwareshow,
     parse_nameserver,
+    parse_nscam_ports,
     parse_switchshow,
 )
 from alletra_onboard.domain.shared import normalize_wwpn, wwpn_colons
@@ -119,19 +120,14 @@ def _resolve_switch_ip(
     return fallback_host
 
 
-def _identify_port(
-    row: SwitchPort,
+def _identify_device(
     ns_dev,
     array_wwpns: dict[str, str],
     host_names: dict[str, str],
     array_serial: str,
 ) -> tuple[str, str, str] | None:
-    """Return (connected_wwpn, identified_as, array_nsp_if_array) or None if row is out of scope."""
-    if row.port_type == "E-Port" and row.state.lower() == "online":
-        remote_wwn = wwpn_colons(row.remote_wwn) if row.remote_wwn else ""
-        remote = f"{row.remote_name} ({remote_wwn})" if row.remote_name else remote_wwn
-        return remote_wwn, remote, ""
-    if ns_dev is None:
+    """Return (connected_wwpn, identified_as, array_nsp_if_array) or None if out of scope."""
+    if ns_dev is None or ns_dev.is_npiv_shadow:
         return None
     wwpn = normalize_wwpn(ns_dev.wwpn)
     disp = wwpn_colons(wwpn)
@@ -147,6 +143,53 @@ def _identify_port(
     if wwpn in host_names:
         return disp, host_names[wwpn], ""
     return None
+
+
+def _identify_port(
+    row: SwitchPort,
+    ns_dev,
+    array_wwpns: dict[str, str],
+    host_names: dict[str, str],
+    array_serial: str,
+) -> tuple[str, str, str] | None:
+    """Return (connected_wwpn, identified_as, array_nsp_if_array) or None if row is out of scope."""
+    if row.port_type == "E-Port" and row.state.lower() == "online":
+        remote_wwn = wwpn_colons(row.remote_wwn) if row.remote_wwn else ""
+        remote = f"{row.remote_name} ({remote_wwn})" if row.remote_name else remote_wwn
+        return remote_wwn, remote, ""
+    return _identify_device(ns_dev, array_wwpns, host_names, array_serial)
+
+
+def _append_remote_ports(
+    sr: SwitchRead,
+    fab: FabricShowInfo,
+    scope: tuple[dict[str, str], dict[str, str], str],
+    seen_wwpns: set[str],
+    rows: list[FabricPortRow],
+) -> list[str]:
+    """Append array and run-host logins found on remote switches of the fabric (`nscamshow`)."""
+    array_wwpns, host_names, array_serial = scope
+    remote_nsps: list[str] = []
+    for entry in parse_nscam_ports(sr.outputs.get("nscamshow", ""), fab):
+        norm = normalize_wwpn(entry.device.wwpn)
+        if norm in seen_wwpns:
+            continue
+        matched = _identify_device(entry.device, array_wwpns, host_names, array_serial)
+        if matched is None:
+            continue
+        conn_wwpn, ident, nsp = matched
+        seen_wwpns.add(norm)
+        port_label = f"{entry.switch_name} port {entry.port}" if entry.port else entry.switch_name
+        rows.append(FabricPortRow(
+            port=port_label,
+            speed=entry.speed,
+            state="Online",
+            connected_wwpn=conn_wwpn,
+            identified_as=ident,
+        ))
+        if nsp and nsp not in remote_nsps:
+            remote_nsps.append(nsp)
+    return remote_nsps
 
 
 def _build_fabric_block(
@@ -178,11 +221,14 @@ def _build_fabric_block(
     )
     rows: list[FabricPortRow] = []
     seen_nsps: list[str] = []
+    seen_wwpns: set[str] = set()
     for entry in join_switch_ports(sw, ns):
         matched = _identify_port(entry.port, entry.device, array_wwpns, host_names, array_serial)
         if matched is None:
             continue
         conn_wwpn, ident, nsp = matched
+        if entry.device is not None:
+            seen_wwpns.add(normalize_wwpn(entry.device.wwpn))
         rows.append(FabricPortRow(
             port=str(entry.port.port),
             speed=entry.port.speed,
@@ -191,6 +237,9 @@ def _build_fabric_block(
             identified_as=ident,
         ))
         if nsp and nsp not in seen_nsps:
+            seen_nsps.append(nsp)
+    for nsp in _append_remote_ports(sr, fab, (array_wwpns, host_names, array_serial), seen_wwpns, rows):
+        if nsp not in seen_nsps:
             seen_nsps.append(nsp)
     return FabricBlock(label, "", summary, tuple(rows), tuple(sorted(seen_nsps)))
 
@@ -245,8 +294,10 @@ def render_fabric(doc, snapshot: AsBuiltSnapshot, warnings: list[str]) -> None:
     if view.array_ports_sentence:
         add_para(doc, view.array_ports_sentence)
 
-    for block in view.fabrics:
-        add_h2(doc, f"Fabric {block.label}")
+    for idx, block in enumerate(view.fabrics):
+        h2 = add_h2(doc, f"Fabric {block.label}")
+        if idx > 0:
+            h2.paragraph_format.page_break_before = True
         if block.not_collected_reason:
             add_para(doc, f"Not collected in this run. {block.not_collected_reason}")
             warnings.append(f"Fabric {block.label} switch was not collected: {block.not_collected_reason}")

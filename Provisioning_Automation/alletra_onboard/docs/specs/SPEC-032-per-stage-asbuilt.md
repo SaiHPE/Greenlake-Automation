@@ -71,25 +71,27 @@ version). No FOS command prints a model name; the Model cell is `Switch type <sw
 `switchshow`, never a looked-up name. A switch that cannot be read costs its fabric's tables, not the
 document.
 
-**R7 — Array configuration (initialisation).** The template's Table 01 rows stay. Two rows join them:
-Site (the workbook or step) and WWN (the array's node WWN, `showport`). Inventory, health check and
-status at handover are unchanged (SPEC-026). License is left out: `showlicense` is not an allowed read.
+**R7 — Array configuration (initialisation).** The template's Table 01 rows stay. Two styled rows
+join them: Site (the workbook or step, placed before Name) and WWN (the array's node WWN from
+`showport`, placed right after Serial No). Inventory, health check and status at handover are
+unchanged (SPEC-026). License is left out: `showlicense` is not an allowed read.
 
 **R8 — SAN fabric chapter (discovery and zoning).** First, the fabric cabling guidelines: HPE's
 standard text, then the array's own FC ports grouped by fabric as the switches saw them (falling
 back to discovery's parity label only for an unread fabric, noted as such; for example
 "0:3:1, 0:3:3, 1:3:1 and 1:3:3 on Fabric A"). Then per fabric (A is the `switch_f1` switch, B the
-`switch_f2` switch):
+`switch_f2` switch, starting on a new page):
 
 * a vertical two-column switch table (`Field`, `Value`) with rows for Fabric, Switch name, Domain ID,
   Switch WWN, IP address, Model, Serial number, FOS version, Effective configuration (`switchshow`,
   `fabricshow`, `chassisshow`, `firmwareshow`);
 * a port map: Port, Speed, State, Connected WWPN, Identified as. One row per switch port where the
   array or a host of this run (`in_run=True` from discovery) is logged in, and per online E-port.
-  The join: an `nsshow` entry's PID,
-  first four hex digits (domain and area), equals the `switchshow` Address column's first four. The
-  port index is never assumed to equal the area. NPIV shadow entries (an array port's FC-NVMe target)
-  are not ports: one row per physical login. "Identified as": the array serial and port n:s:p (from
+  Local logins join `nsshow` PID[:4] to `switchshow` Address[:4] (never assuming port index equals
+  area); in multi-switch fabrics, array and run-host logins on remote switches of the same fabric
+  are added from `nscamshow` + `fabricshow` with `<switch name> port <Port Index>` in the Port
+  column. Array FC-NVMe NPIV shadow entries are excluded (real host `NPIV Initiator` logins such as
+  blade/Virtual Connect servers are kept). "Identified as": the array serial and port n:s:p (from
   the entry's port symbol), the host name (discovery), or for an E-port the remote switch name and WWN.
 
 No rack, U location or cabling table: Fibre Channel reports no cabling.

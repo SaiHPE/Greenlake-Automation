@@ -134,6 +134,34 @@ def test_join_switch_ports_skips_npiv_shadows_and_joins_on_address_prefix_not_in
     assert joined[1].port.index == 19 and joined[1].device is None
 
 
+def test_parse_nscam_ports_parses_remote_array_and_npiv_initiator_but_skips_target_shadows():
+    vz_dir = FIXTURES.parent / "vz_fabric"
+    nscam_text = (vz_dir / "F1_nscamshow.txt").read_text(encoding="utf-8")
+    fab = fp.FabricShowInfo(
+        switches=(
+            fp.FabricSwitch(domain=23, wwn="10000027F8B5F11A", enet_ip="10.64.127.243", name="SW6505_D21U36_F1"),
+            fp.FabricSwitch(domain=83, wwn="1000C4F57C8B5006", enet_ip="10.64.186.6", name="SW6600_F23U40_F1"),
+        ),
+    )
+    entries = fp.parse_nscam_ports(nscam_text, fab)
+    by_wwpn = {e.device.wwpn: e for e in entries}
+
+    # Physical D22U27 array ports on Domain 23 (FOS 7.0.2c, no speed line)
+    p031 = by_wwpn["20310002AC02DEF6"]
+    assert (p031.domain, p031.switch_name, p031.port, p031.device.array_nsp) == (23, "SW6505_D21U36_F1", "12", "0:3:1")
+    p131 = by_wwpn["21310002AC02DEF6"]
+    assert (p131.domain, p131.switch_name, p131.port, p131.device.array_nsp) == (23, "SW6505_D21U36_F1", "13", "1:3:1")
+
+    # FOS 7.x NPIV array shadows ("NPIV Unknown(initiator/target)") must be excluded
+    assert "20310102ADF2DEF6" not in by_wwpn
+    assert "21310102ADF2DEF6" not in by_wwpn
+
+    # Real Blade/VC NPIV Initiator host (ESX1 on Domain 83, port 27, 8G) must be kept
+    esx1 = by_wwpn["1000D0BF9CB7A3C9"]
+    assert (esx1.domain, esx1.switch_name, esx1.port, esx1.speed) == (83, "SW6600_F23U40_F1", "27", "8G")
+    assert esx1.device.is_npiv_initiator and not esx1.device.is_npiv_shadow
+
+
 # ------------------------------------------------------------------ BrocadeClient read-only allowlist
 
 @pytest.mark.parametrize("cmd", ["chassisshow", "firmwareshow"])
