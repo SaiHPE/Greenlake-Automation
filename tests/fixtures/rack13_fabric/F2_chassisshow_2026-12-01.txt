@@ -1,0 +1,43 @@
+
+Chassis State:		Enabled
+Hardware Version:      	b
+
+FAN  Unit: 1	
+Fan Direction:		Not Available
+Time Awake:            	517 days
+
+FAN  Unit: 2	
+Fan Direction:		Not Available
+Time Awake:            	517 days
+
+POWER SUPPLY  Unit: 1	
+Power Source:		AC
+PS Voltage input:	224.50 V
+Fan Direction:		Non-portside Intake
+Power Usage:          	-50W
+Factory Part Num:      	23-0000171-02
+Factory Serial Num:    	FMM2M46VPS7 
+Time Awake:            	142 days
+
+POWER SUPPLY  Unit: 2	
+Power Source:		AC
+PS Voltage input:	230.25 V
+Fan Direction:		Non-portside Intake
+Power Usage:          	-37W
+Factory Part Num:      	23-0000171-02
+Factory Serial Num:    	FMM2M46VPTW 
+Time Awake:            	7 days
+
+CHASSIS/WWN  Unit: 1
+System AirFlow:		Non-portside Intake
+Header Version:       	2
+Factory Part Num:      	40-1001115-44
+Factory Serial Num:    	FME1908W04G
+Manufacture:           	Day: 21  Month:  2  Year: 2025
+Update:                	Day:  1  Month: 12  Year: 2026
+Time Alive:            	12589 hours
+Time Awake:            	15547 hours
+ID:           		BRD0000CA
+Part Num:     		BROCAD0000G72
+Serial Num:   		CZC50825RG
+
